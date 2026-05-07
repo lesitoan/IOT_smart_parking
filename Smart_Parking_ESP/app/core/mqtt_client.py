@@ -1,0 +1,118 @@
+"""
+app/core/mqtt_client.py
+-----------------------
+MQTT singleton cho Smart Parking.
+
+- publish_gate(action)  : gửi lệnh open/close xuống ESP32
+- get_gate_status()     : trả về trạng thái hiện tại của cổng
+- get_slots()           : trả về dict trạng thái các ô đỗ
+"""
+
+import json
+import threading
+import paho.mqtt.client as mqtt
+from config import Config
+
+# ── Internal state (thread-safe qua lock) ──────────────────────────────────
+_lock        = threading.Lock()
+_gate_status = "unknown"   # "open" | "closed" | "unknown"
+_slots: dict = {}          # {"slot1": "empty", "slot2": "occupied", ...}
+_client: mqtt.Client | None = None
+_connected   = False
+
+
+# ── Callbacks ──────────────────────────────────────────────────────────────
+def _on_connect(client, userdata, flags, rc):
+    global _connected
+    if rc == 0:
+        _connected = True
+        print(f"✅ MQTT connected to {Config.MQTT_BROKER}")
+        client.subscribe(Config.MQTT_TOPIC_GATE_STATUS)
+        client.subscribe(Config.MQTT_TOPIC_SLOTS)
+    else:
+        _connected = False
+        print(f"❌ MQTT connect failed, rc={rc}")
+
+
+def _on_disconnect(client, userdata, rc):
+    global _connected
+    _connected = False
+    print(f"⚠️  MQTT disconnected (rc={rc})")
+
+
+def _on_message(client, userdata, msg):
+    global _gate_status, _slots
+    topic   = msg.topic
+    payload = msg.payload.decode("utf-8", errors="ignore").strip()
+
+    if topic == Config.MQTT_TOPIC_GATE_STATUS:
+        with _lock:
+            _gate_status = payload           # "open" hoặc "closed"
+        print(f"[MQTT] Gate status: {payload}")
+
+    elif topic == Config.MQTT_TOPIC_SLOTS:
+        try:
+            data = json.loads(payload)       # {"slot1":"empty","slot2":"occupied",...}
+            with _lock:
+                _slots.update(data)
+            print(f"[MQTT] Slots update: {data}")
+        except json.JSONDecodeError:
+            print(f"[MQTT] Bad slots payload: {payload}")
+
+
+# ── Public API ─────────────────────────────────────────────────────────────
+def init_mqtt():
+    """Khởi tạo và kết nối MQTT client (gọi 1 lần khi start Flask app)."""
+    global _client
+    if _client is not None:
+        return  # đã init rồi
+
+    try:
+        # paho-mqtt >= 2.0
+        _client = mqtt.Client(
+            client_id=Config.MQTT_CLIENT_ID,
+            callback_api_version=mqtt.CallbackAPIVersion.VERSION1
+        )
+    except AttributeError:
+        # paho-mqtt < 2.0 fallback
+        _client = mqtt.Client(client_id=Config.MQTT_CLIENT_ID)
+
+    _client.on_connect    = _on_connect
+    _client.on_disconnect = _on_disconnect
+    _client.on_message    = _on_message
+
+    try:
+        _client.connect(Config.MQTT_BROKER, Config.MQTT_PORT, keepalive=60)
+        _client.loop_start()   # background thread
+        print(f"🔌 MQTT connecting to {Config.MQTT_BROKER}:{Config.MQTT_PORT}…")
+    except Exception as e:
+        print(f"❌ MQTT init error: {e}")
+
+
+def publish_gate(action: str) -> bool:
+    """
+    Gửi lệnh mở/đóng cổng.
+    action: "open" | "close"
+    Trả về True nếu publish thành công.
+    """
+    if _client is None or not _connected:
+        print("⚠️  MQTT chưa kết nối, không thể publish gate command")
+        return False
+    result = _client.publish(Config.MQTT_TOPIC_GATE_CMD, action, qos=1)
+    ok = result.rc == mqtt.MQTT_ERR_SUCCESS
+    print(f"[MQTT] publish gate '{action}' → {'OK' if ok else 'FAIL'}")
+    return ok
+
+
+def get_gate_status() -> str:
+    with _lock:
+        return _gate_status
+
+
+def get_slots() -> dict:
+    with _lock:
+        return dict(_slots)
+
+
+def is_connected() -> bool:
+    return _connected

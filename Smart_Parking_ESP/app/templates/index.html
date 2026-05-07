@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hệ Thống Bãi Đỗ Xe Thông Minh</title>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet">
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0
+    }
+
+    /* MQTT indicator */
+    .mqtt-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 5px
+    }
+
+    .mqtt-dot.online {
+      background: #2ea043;
+      box-shadow: 0 0 6px #2ea043
+    }
+
+    .mqtt-dot.offline {
+      background: #da3633
+    }
+
+    .mqtt-badge {
+      display: flex;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      padding: 4px 10px;
+      border: 1px solid var(--border);
+      border-radius: 20px
+    }
+
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface2: #21262d;
+      --border: #30363d;
+      --accent: #1f6feb;
+      --accent2: #388bfd;
+      --green: #2ea043;
+      --green-glow: rgba(46, 160, 67, 0.2);
+      --red: #da3633;
+      --red-glow: rgba(218, 54, 51, 0.2);
+      --text: #e6edf3;
+      --muted: #8b949e;
+    }
+
+    body {
+      background: var(--bg);
+      font-family: 'Be Vietnam Pro', sans-serif;
+      color: var(--text);
+      min-height: 100vh
+    }
+
+    /* ══ LANDING PAGE ══ */
+    #landing {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh
+    }
+
+    #landing header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 32px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #landing header .logo-icon {
+      width: 34px;
+      height: 34px;
+      background: var(--accent);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+
+    #landing header span {
+      font-size: 15px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .5px
+    }
+
+    .landing-body {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 420px;
+      gap: 0;
+    }
+
+    /* Left intro */
+    .intro-side {
+      padding: 60px 56px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background: linear-gradient(135deg, #0d1117 60%, #0d1f33);
+      border-right: 1px solid var(--border);
+    }
+
+    .intro-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(31, 111, 235, 0.12);
+      border: 1px solid rgba(31, 111, 235, 0.3);
+      color: var(--accent2);
+      padding: 5px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 28px;
+      width: fit-content;
+    }
+
+    .intro-side h1 {
+      font-size: 42px;
+      font-weight: 800;
+      line-height: 1.15;
+      margin-bottom: 16px
+    }
+
+    .intro-side h1 span {
+      color: var(--accent2)
+    }
+
+    .intro-side p {
+      font-size: 15px;
+      color: var(--muted);
+      line-height: 1.7;
+      margin-bottom: 36px;
+      max-width: 480px
+    }
+
+    .feature-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      max-width: 480px
+    }
+
+    .feature-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .feature-card .f-icon {
+      font-size: 22px;
+      margin-top: 1px
+    }
+
+    .feature-card h4 {
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 2px
+    }
+
+    .feature-card p {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.5
+    }
+
+    /* Right login */
+    .login-side {
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 36px;
+    }
+
+    .login-box {
+      width: 100%;
+      max-width: 340px
+    }
+
+    .login-box h2 {
+      font-size: 22px;
+      font-weight: 800;
+      margin-bottom: 6px
+    }
+
+    .login-box .sub {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 30px
+    }
+
+    .form-group {
+      margin-bottom: 16px
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .6px;
+      margin-bottom: 6px
+    }
+
+    .form-group input {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 11px 14px;
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+      transition: border .2s;
+    }
+
+    .form-group input:focus {
+      border-color: var(--accent)
+    }
+
+    .btn-login {
+      width: 100%;
+      padding: 12px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 7px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background .2s;
+      margin-top: 4px;
+      font-family: inherit;
+    }
+
+    .btn-login:hover {
+      background: var(--accent2)
+    }
+
+    .login-err {
+      color: var(--red);
+      font-size: 12px;
+      margin-top: 10px;
+      min-height: 18px;
+      text-align: center
+    }
+
+    /* ══ MAIN DASHBOARD ══ */
+    #dashboard {
+      display: none;
+      flex-direction: column;
+      min-height: 100vh
+    }
+
+    .header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .header-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px
+    }
+
+    .header-logo .logo-icon {
+      width: 32px;
+      height: 32px;
+      background: var(--accent);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px
+    }
+
+    .header-logo span {
+      font-size: 14px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .5px
+    }
+
+    .header-nav {
+      display: flex;
+      align-items: center;
+      gap: 8px
+    }
+
+    .btn-nav {
+      padding: 7px 16px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      font-family: inherit;
+      transition: all .2s;
+    }
+
+    .btn-reg {
+      background: var(--surface2);
+      color: var(--text)
+    }
+
+    .btn-reg:hover {
+      border-color: var(--accent);
+      color: var(--accent)
+    }
+
+    .btn-logout {
+      background: transparent;
+      color: var(--red);
+      border-color: var(--red)
+    }
+
+    .btn-logout:hover {
+      background: var(--red-glow)
+    }
+
+    .main {
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px
+    }
+
+    .top-row {
+      display: grid;
+      grid-template-columns: 3fr 2fr;
+      gap: 14px
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden
+    }
+
+    .panel-hdr {
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dot-live {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--red);
+      animation: blink 1.2s infinite
+    }
+
+    @keyframes blink {
+
+      0%,
+      100% {
+        opacity: 1
+      }
+
+      50% {
+        opacity: .3
+      }
+    }
+
+    .camera-body {
+      background: #000;
+      height: 300px;
+      display: flex;
+      align-items: center;
+      justify-content: center
+    }
+
+    .camera-body img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover
+    }
+
+    .cam-off {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted)
+    }
+
+    .cam-off span:first-child {
+      font-size: 44px;
+      opacity: .35
+    }
+
+    .slots-body {
+      padding: 12px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      height: 300px
+    }
+
+    .slot-card {
+      border-radius: 8px;
+      border: 2px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      position: relative;
+      transition: all .3s;
+    }
+
+    .slot-card.empty {
+      border-color: var(--green);
+      background: var(--green-glow)
+    }
+
+    .slot-card.occupied {
+      border-color: var(--red);
+      background: var(--red-glow)
+    }
+
+    .slot-num {
+      position: absolute;
+      top: 5px;
+      left: 7px;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted)
+    }
+
+    .slot-icon {
+      font-size: 28px
+    }
+
+    .slot-lbl {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase
+    }
+
+    .slot-card.empty .slot-lbl {
+      color: var(--green)
+    }
+
+    .slot-card.occupied .slot-lbl {
+      color: var(--red)
+    }
+
+    .slot-plate {
+      font-size: 9px;
+      color: var(--muted);
+      font-weight: 600
+    }
+
+    .gate-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px
+    }
+
+    .btn-gate {
+      padding: 13px 44px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      border: none;
+      transition: all .2s;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-family: inherit;
+    }
+
+    .btn-open {
+      background: var(--green);
+      color: #fff;
+      box-shadow: 0 0 20px var(--green-glow)
+    }
+
+    .btn-open:hover {
+      background: #3fb950;
+      transform: translateY(-1px)
+    }
+
+    .btn-close {
+      background: var(--red);
+      color: #fff;
+      box-shadow: 0 0 20px var(--red-glow)
+    }
+
+    .btn-close:hover {
+      background: #f85149;
+      transform: translateY(-1px)
+    }
+
+    .btn-gate:disabled {
+      opacity: .4;
+      cursor: not-allowed;
+      transform: none !important
+    }
+
+    .tbl-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden
+    }
+
+    .tbl-hdr {
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between
+    }
+
+    .tbl-hdr h3 {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .8px
+    }
+
+    .tbl-hdr span {
+      font-size: 12px;
+      color: var(--muted)
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse
+    }
+
+    thead th {
+      padding: 10px 16px;
+      text-align: left;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .7px;
+      color: var(--muted);
+      background: var(--surface2);
+      border-bottom: 1px solid var(--border);
+    }
+
+    tbody tr {
+      border-bottom: 1px solid var(--border);
+      transition: background .15s
+    }
+
+    tbody tr:last-child {
+      border-bottom: none
+    }
+
+    tbody tr:hover {
+      background: var(--surface2)
+    }
+
+    tbody td {
+      padding: 11px 16px;
+      font-size: 13px
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 700
+    }
+
+    .b-green {
+      background: var(--green-glow);
+      color: #3fb950;
+      border: 1px solid var(--green)
+    }
+
+    .b-red {
+      background: var(--red-glow);
+      color: #f85149;
+      border: 1px solid var(--red)
+    }
+
+    .plate-tag {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 3px 9px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      font-family: monospace;
+    }
+
+    .empty-row td {
+      text-align: center;
+      color: var(--muted);
+      padding: 36px;
+      font-size: 13px
+    }
+
+    /* Register Modal */
+    #reg-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, .6);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 200
+    }
+
+    #reg-modal.open {
+      display: flex
+    }
+
+    .modal-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px 26px;
+      width: 340px
+    }
+
+    .modal-box h3 {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 18px
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px
+    }
+
+    .btn-cancel {
+      flex: 1;
+      padding: 9px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+      font-family: inherit
+    }
+
+    .btn-submit {
+      flex: 2;
+      padding: 9px;
+      background: var(--accent);
+      border: none;
+      border-radius: 6px;
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 22px;
+      right: 22px;
+      background: var(--surface2);
+      border: 1px solid var(--green);
+      color: var(--text);
+      padding: 11px 18px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      transform: translateY(80px);
+      opacity: 0;
+      transition: all .3s;
+      z-index: 300;
+    }
+
+    #toast.show {
+      transform: translateY(0);
+      opacity: 1
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- ══ LANDING / LOGIN PAGE ══ -->
+  <div id="landing">
+    <header>
+      <div class="logo-icon">🅿️</div>
+      <span>Bãi Đỗ Xe Thông Minh</span>
+    </header>
+
+    <div class="landing-body">
+      <!-- Left: Intro -->
+      <div class="intro-side">
+        <div class="intro-badge">🚀 Hệ thống IoT thông minh</div>
+        <h1>Quản lý bãi xe<br><span>tự động & hiệu quả</span></h1>
+        <p>Hệ thống giám sát bãi đỗ xe thời gian thực tích hợp camera AI, cảm biến IoT và barie tự động — giúp tối ưu
+          hoá không gian và nâng cao trải nghiệm người dùng.</p>
+        <div class="feature-grid">
+          <div class="feature-card">
+            <div class="f-icon">📷</div>
+            <div>
+              <h4>Camera trực tiếp</h4>
+              <p>Xem livestream bãi xe mọi lúc mọi nơi</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="f-icon">🅿️</div>
+            <div>
+              <h4>Giám sát ô đỗ</h4>
+              <p>Cập nhật trạng thái từng ô theo thời gian thực</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="f-icon">🚗</div>
+            <div>
+              <h4>Nhận diện biển số</h4>
+              <p>OCR tự động ghi nhận xe vào/ra</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="f-icon">📋</div>
+            <div>
+              <h4>Lịch sử đầy đủ</h4>
+              <p>Tra cứu lịch sử ra vào theo thời gian</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Login -->
+      <div class="login-side">
+        <div class="login-box">
+          <h2>🔐 Đăng nhập</h2>
+          <p class="sub">Dành cho quản trị viên hệ thống</p>
+          <div class="form-group">
+            <label>Tài khoản</label>
+            <input type="text" id="login-user" placeholder="Nhập tên đăng nhập" autocomplete="username">
+          </div>
+          <div class="form-group">
+            <label>Mật khẩu</label>
+            <input type="password" id="login-pass" placeholder="••••••••" autocomplete="current-password"
+              onkeydown="if(event.key==='Enter')performLogin()">
+          </div>
+          <button class="btn-login" onclick="performLogin()">Đăng nhập vào hệ thống</button>
+          <div class="login-err" id="login-err"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ MAIN DASHBOARD ══ -->
+  <div id="dashboard">
+    <div class="header">
+      <div class="header-logo">
+        <div class="logo-icon">🅿️</div>
+        <span>Bãi Đỗ Xe Thông Minh</span>
+      </div>
+      <div class="header-nav">
+        <div class="mqtt-badge" id="mqtt-badge">
+          <span class="mqtt-dot offline" id="mqtt-dot"></span>
+          <span id="mqtt-label">MQTT offline</span>
+        </div>
+        <button class="btn-nav btn-reg" onclick="openRegModal()">📝 Đăng ký xe</button>
+        <button class="btn-nav btn-logout" onclick="logout()">Đăng xuất</button>
+      </div>
+    </div>
+
+    <div class="main">
+      <!-- Top: Camera + Slots -->
+      <div class="top-row">
+        <div class="panel">
+          <div class="panel-hdr">
+            <div class="dot-live"></div>Camera trực tiếp
+          </div>
+          <div class="camera-body">
+            <img id="cam-img" src="http://172.20.10.3:80/stream" alt=""
+              onerror="this.style.display='none';document.getElementById('cam-off').style.display='flex'">
+            <div id="cam-off" class="cam-off" style="display:none">
+              <span>📷</span><span>Camera chưa kết nối</span>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-hdr">🅿️ Sơ đồ bãi xe</div>
+          <div class="slots-body" id="slots-container">
+            <div class="slot-card empty">
+              <div class="slot-icon">🟢</div>
+              <div class="slot-lbl">Trống</div>
+            </div>
+            <div class="slot-card empty">
+              <div class="slot-icon">🟢</div>
+              <div class="slot-lbl">Trống</div>
+            </div>
+            <div class="slot-card empty">
+              <div class="slot-icon">🟢</div>
+              <div class="slot-lbl">Trống</div>
+            </div>
+            <div class="slot-card empty">
+              <div class="slot-icon">🟢</div>
+              <div class="slot-lbl">Trống</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Gate Buttons -->
+      <div class="gate-row">
+        <button id="btn-open" class="btn-gate btn-open" onclick="control('close')" disabled>🔓 Mở barie</button>
+        <button id="btn-close" class="btn-gate btn-close" onclick="control('open')" disabled>🔒 Đóng barie</button>
+      </div>
+
+      <!-- History Table -->
+      <div class="tbl-panel">
+        <div class="tbl-hdr">
+          <h3>📋 Lịch sử ra vào</h3>
+          <span id="rec-count">0 bản ghi</span>
+        </div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>STT</th>
+                <th>BKS</th>
+                <th>Thời gian vào</th>
+                <th>Thời gian ra</th>
+                <th>Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody id="history-body">
+              <tr class="empty-row">
+                <td colspan="5">Chưa có dữ liệu</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Register Modal -->
+  <div id="reg-modal">
+    <div class="modal-box">
+      <h3>📝 Đăng ký xe thành viên</h3>
+      <div class="form-group"><label>Họ tên</label><input type="text" id="reg-name" placeholder="Nguyễn Văn A"></div>
+      <div class="form-group"><label>Số điện thoại</label><input type="text" id="reg-phone" placeholder="0901234567">
+      </div>
+      <div class="form-group"><label>Biển số xe</label><input type="text" id="reg-plate" placeholder="43H-12345"></div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeReg()">Huỷ</button>
+        <button class="btn-submit" onclick="registerMember()">Đăng ký</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    // ── State ──
+    function isLoggedIn() { return localStorage.getItem('isLoggedIn') === 'true'; }
+
+    function showDashboard() {
+      document.getElementById('landing').style.display = 'none';
+      document.getElementById('dashboard').style.display = 'flex';
+      document.getElementById('btn-open').disabled = false;
+      document.getElementById('btn-close').disabled = false;
+      loadSlots(); loadHistory();
+    }
+
+    function logout() {
+      localStorage.removeItem('isLoggedIn');
+      document.getElementById('dashboard').style.display = 'none';
+      document.getElementById('landing').style.display = 'flex';
+    }
+
+    async function performLogin() {
+      const u = document.getElementById('login-user').value.trim();
+      const p = document.getElementById('login-pass').value;
+      const err = document.getElementById('login-err');
+      err.textContent = '';
+      if (!u || !p) { err.textContent = '⚠️ Vui lòng nhập đủ thông tin!'; return; }
+      try {
+        const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: p }) });
+        const data = await res.json();
+        if (data.status === 'success') {
+          localStorage.setItem('isLoggedIn', 'true');
+          showDashboard();
+          showToast('✅ Đăng nhập thành công!');
+        } else {
+          err.textContent = '❌ Sai tài khoản hoặc mật khẩu!';
+        }
+      } catch (e) { err.textContent = '❌ Lỗi kết nối máy chủ!'; }
+    }
+
+    // ── Register ──
+    function openRegModal() { document.getElementById('reg-modal').classList.add('open'); }
+    function closeReg() { document.getElementById('reg-modal').classList.remove('open'); }
+    async function registerMember() {
+      const name = document.getElementById('reg-name').value.trim();
+      const phone = document.getElementById('reg-phone').value.trim();
+      const plate = document.getElementById('reg-plate').value.trim();
+      if (!name || !phone || !plate) { showToast('⚠️ Vui lòng nhập đủ thông tin!', true); return; }
+      await fetch('/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, phone, plate }) });
+      closeReg();
+      showToast('✅ Đăng ký thành viên thành công!');
+      ['reg-name', 'reg-phone', 'reg-plate'].forEach(id => document.getElementById(id).value = '');
+    }
+
+    // ── Gate ──
+    async function control(action) {
+      try {
+        const res = await fetch(`/api/gate/${action}`, { method: 'POST' });
+        const data = await res.json();
+        if (data.status === 'success') {
+          showToast(action === 'open' ? '🔓 Lệnh mở barie đã gửi!' : '🔒 Lệnh đóng barie đã gửi!');
+        } else if (data.status === 'mqtt_offline') {
+          showToast('⚠️ MQTT chưa kết nối, lệnh chưa gửi được!', true);
+        }
+      } catch (e) {
+        showToast('❌ Lỗi gửi lệnh!', true);
+      }
+    }
+
+    // ── MQTT + Gate Status polling ──
+    async function pollGateStatus() {
+      try {
+        const res = await fetch('/api/gate/status');
+        const data = await res.json();
+        const dot = document.getElementById('mqtt-dot');
+        const lbl = document.getElementById('mqtt-label');
+        if (data.mqtt_connected) {
+          dot.className = 'mqtt-dot online';
+          lbl.textContent = 'MQTT online';
+        } else {
+          dot.className = 'mqtt-dot offline';
+          lbl.textContent = 'MQTT offline';
+        }
+      } catch (e) { }
+    }
+
+    // ── Slots ──
+    async function loadSlots() {
+      try {
+        const res = await fetch('/api/slots');
+        const slots = await res.json();
+        const c = document.getElementById('slots-container');
+        if (!slots || !slots.length) return;
+        c.innerHTML = slots.map((s, i) => `
+        <div class="slot-card ${s.status === 'occupied' ? 'occupied' : 'empty'}">
+          <div class="slot-num">O${String(i + 1).padStart(2, '0')}</div>
+          <div class="slot-icon">${s.status === 'occupied' ? '🚗' : '🟢'}</div>
+          <div class="slot-lbl">${s.status === 'occupied' ? 'Có xe' : 'Trống'}</div>
+          ${s.plate ? `<div class="slot-plate">${s.plate}</div>` : ''}
+        </div>`).join('');
+      } catch (e) { }
+    }
+
+    // ── History ──
+    async function loadHistory() {
+      try {
+        const res = await fetch('/api/history');
+        const rows = await res.json();
+        document.getElementById('rec-count').textContent = `${rows.length} bản ghi`;
+        const tbody = document.getElementById('history-body');
+        if (!rows || !rows.length) { tbody.innerHTML = '<tr class="empty-row"><td colspan="5">Chưa có dữ liệu</td></tr>'; return; }
+        tbody.innerHTML = rows.map(r => `
+        <tr>
+          <td style="color:var(--muted);font-size:12px">${r.stt}</td>
+          <td><span class="plate-tag">${r.plate || '---'}</span></td>
+          <td style="color:var(--muted);font-size:12px">${r.entry_time || '---'}</td>
+          <td style="color:var(--muted);font-size:12px">${r.exit_time || '---'}</td>
+          <td><span class="badge ${r.status === 'Đã ra' ? 'b-red' : 'b-green'}">${r.status || '---'}</span></td>
+        </tr>`).join('');
+      } catch (e) { }
+    }
+
+    // ── Toast ──
+    function showToast(msg, warn = false) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.borderColor = warn ? 'var(--red)' : 'var(--green)';
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 3000);
+    }
+
+    // ── Init ──
+    if (isLoggedIn()) {
+      showDashboard();
+    }
+    // Poll only when dashboard visible
+    setInterval(() => {
+      if (isLoggedIn()) {
+        loadSlots();
+        loadHistory();
+        pollGateStatus();
+      }
+    }, 3000);
+  </script>
+</body>
+
+</html>
