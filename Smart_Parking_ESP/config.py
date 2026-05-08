@@ -19,3 +19,4 @@ class Config:
     MQTT_TOPIC_GATE_CMD    = "smart_parking/gate/cmd"     # server publish → ESP32 nhận
     MQTT_TOPIC_GATE_STATUS = "smart_parking/gate/status"  # ESP32 publish → server nhận
     MQTT_TOPIC_SLOTS       = "smart_parking/slots"        # ESP32 publish trạng thái ô đỗ
+    MQTT_TOPIC_PLATE_EVENT = "smart_parking/plate/event"  # detect_license publish biển số

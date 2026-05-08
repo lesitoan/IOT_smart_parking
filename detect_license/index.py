@@ -2,15 +2,22 @@ import os
 import cv2
 import time
 import re
+import json
+import uuid
 import imutils
 import numpy as np
+import paho.mqtt.client as mqtt
 from ultralytics import YOLO
 from paddleocr import PaddleOCR
 
 # =========================
 # CONFIG
 # =========================
-STREAM_URL = "http://192.168.1.128"
+STREAM_URL = "http://192.168.53.153"
+MQTT_BROKER = "broker.hivemq.com"
+MQTT_PORT = 1883
+MQTT_CLIENT_ID = f"detect_license_{uuid.uuid4().hex[:8]}"
+MQTT_TOPIC_PLATE_EVENT = "smart_parking/plate/event"
 
 CONF_THRES = 0.7
 OCR_THRES = 0.80
@@ -27,6 +34,9 @@ model = YOLO("best.pt")
 ocr = PaddleOCR(use_angle_cls=True, lang='en')
 
 cap = cv2.VideoCapture(STREAM_URL)
+mqtt_client = mqtt.Client(client_id=MQTT_CLIENT_ID)
+mqtt_client.connect(MQTT_BROKER, MQTT_PORT, keepalive=60)
+mqtt_client.loop_start()
 
 whitelist = re.compile(r'[A-Z0-9]')
 
@@ -193,6 +203,21 @@ cv2.FONT_HERSHEY_SIMPLEX,
                 cv2.imwrite(f"captures/full_{text}_{ts}.jpg", full)
 
                 print("📸 STABLE CAPTURE:", text)
+                event = {
+                    "event_id": str(uuid.uuid4()),
+                    "plate": text,
+                    "event_type": "PLATE_DETECTED",
+                    "camera_id": "cam_gate",
+                    "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                    "confidence": float(round(avg_conf, 4))
+                }
+                mqtt_client.publish(
+                    MQTT_TOPIC_PLATE_EVENT,
+                    json.dumps(event),
+                    qos=1,
+                    retain=False
+                )
+                print("📡 MQTT SENT:", event)
 
                 captured.add(text)
                 last_time = now
@@ -211,3 +236,5 @@ cv2.FONT_HERSHEY_SIMPLEX,
 
 cap.release()
 cv2.destroyAllWindows()
+mqtt_client.loop_stop()
+mqtt_client.disconnect()

@@ -1,0 +1,27 @@
+{
+    "admins": {
+      "admin": {
+        "password": "123456"
+      }
+    },
+    "logs": {
+      "-Nlog001": {
+        "time": "2026-05-08 07:15:12",
+        "name": "Guest",
+        "plate": "43A12345",
+        "direction": "In"
+      },
+      "-Nlog002": {
+        "time": "2026-05-08 08:10:20",
+        "name": "Guest",
+        "plate": "92B67890",
+        "direction": "In"
+      },
+      "-Nlog003": {
+        "time": "2026-05-08 08:45:05",
+        "name": "Guest",
+        "plate": "92B67890",
+        "direction": "Out"
+      }
+    }
+  }

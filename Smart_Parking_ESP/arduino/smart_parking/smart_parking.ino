@@ -31,7 +31,7 @@
 // ═══════════════════════════════════════════════════
 //  CONFIG — chỉnh sửa theo môi trường của bạn
 // ═══════════════════════════════════════════════════
-const char* WIFI_SSID     = "Kim Ngan";
+const char* WIFI_SSID     = "7TA";
 const char* WIFI_PASSWORD = "12341234";
 
 const char* MQTT_BROKER   = "broker.hivemq.com";
