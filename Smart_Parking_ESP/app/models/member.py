@@ -1,6 +1,18 @@
+import re
+from datetime import datetime
+
 from firebase_admin import db
 
+_plate_whitelist = re.compile(r"[A-Z0-9]")
+
+
 class MemberModel:
+    @staticmethod
+    def normalize_plate(plate):
+        if not plate:
+            return ""
+        return "".join(_plate_whitelist.findall(str(plate).upper()))
+
     @staticmethod
     def get_all():
         ref = db.reference('members')
@@ -8,8 +20,54 @@ class MemberModel:
 
     @staticmethod
     def add_member(name, phone, plate):
+        normalized_plate = MemberModel.normalize_plate(plate)
         ref = db.reference('members')
         ref.child(name).set({
             "phone": phone,
-            "plate": plate
+            "plate": normalized_plate
         })
+
+    @staticmethod
+    def get_registered_vehicles():
+        ref = db.reference('registered_vehicles')
+        data = ref.get() or {}
+        vehicles = []
+        for key, value in data.items():
+            if not isinstance(value, dict):
+                continue
+            vehicle = {"id": key, **value}
+            vehicle["plate"] = MemberModel.normalize_plate(vehicle.get("plate") or key)
+            vehicles.append(vehicle)
+        return sorted(vehicles, key=lambda item: item.get("created_at", ""), reverse=True)
+
+    @staticmethod
+    def get_vehicle_by_plate(plate):
+        normalized_plate = MemberModel.normalize_plate(plate)
+        if not normalized_plate:
+            return None
+        data = db.reference('registered_vehicles').child(normalized_plate).get()
+        if not isinstance(data, dict):
+            return None
+        return {"id": normalized_plate, "plate": normalized_plate, **data}
+
+    @staticmethod
+    def add_registered_vehicle(plate, owner_name, vehicle_name):
+        normalized_plate = MemberModel.normalize_plate(plate)
+        if not normalized_plate:
+            raise ValueError("plate is required")
+
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        vehicle = {
+            "plate": normalized_plate,
+            "owner_name": str(owner_name).strip(),
+            "vehicle_name": str(vehicle_name).strip(),
+            "status": "active",
+            "created_at": now
+        }
+        db.reference('registered_vehicles').child(normalized_plate).set(vehicle)
+        db.reference('members').child(vehicle["owner_name"]).set({
+            "phone": "",
+            "plate": normalized_plate,
+            "vehicle_name": vehicle["vehicle_name"]
+        })
+        return {"id": normalized_plate, **vehicle}

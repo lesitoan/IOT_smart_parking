@@ -857,12 +857,39 @@
         <button id="btn-close" class="btn-gate btn-close" onclick="control('open')" disabled>🔒 Đóng barie</button>
       </div>
 
+      <!-- Registered Vehicles Table -->
+      <div class="tbl-panel">
+        <div class="tbl-hdr">
+          <h3>🚗 Xe đã đăng ký</h3>
+          <span id="vehicle-count">0 xe</span>
+        </div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>STT</th>
+                <th>Chủ xe</th>
+                <th>Tên xe</th>
+                <th>BKS</th>
+                <th>Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody id="vehicle-body">
+              <tr class="empty-row">
+                <td colspan="5">Chưa có dữ liệu</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <!-- History Table -->
       <div class="tbl-panel">
         <div class="tbl-hdr">
-          <h3>📋 Lịch sử ra vào</h3>
+          <h3 id="history-title">📋 Lịch sử ra vào</h3>
           <span id="rec-count">0 bản ghi</span>
         </div>
+        <div style="padding:8px 16px 0 16px"><button class="btn-nav btn-reg" onclick="loadHistory()">Xem toàn bộ lịch sử</button></div>
         <div style="overflow-x:auto">
           <table>
             <thead>
@@ -889,9 +916,8 @@
   <div id="reg-modal">
     <div class="modal-box">
       <h3>📝 Đăng ký xe thành viên</h3>
-      <div class="form-group"><label>Họ tên</label><input type="text" id="reg-name" placeholder="Nguyễn Văn A"></div>
-      <div class="form-group"><label>Số điện thoại</label><input type="text" id="reg-phone" placeholder="0901234567">
-      </div>
+      <div class="form-group"><label>Tên chủ xe</label><input type="text" id="reg-name" placeholder="Nguyễn Văn A"></div>
+      <div class="form-group"><label>Tên xe</label><input type="text" id="reg-vehicle" placeholder="Honda Vision"></div>
       <div class="form-group"><label>Biển số xe</label><input type="text" id="reg-plate" placeholder="43H-12345"></div>
       <div class="modal-actions">
         <button class="btn-cancel" onclick="closeReg()">Huỷ</button>
@@ -905,13 +931,14 @@
   <script>
     // ── State ──
     function isLoggedIn() { return localStorage.getItem('isLoggedIn') === 'true'; }
+    let currentHistoryPlate = null;
 
     function showDashboard() {
       document.getElementById('landing').style.display = 'none';
       document.getElementById('dashboard').style.display = 'flex';
       document.getElementById('btn-open').disabled = false;
       document.getElementById('btn-close').disabled = false;
-      loadSlots(); loadHistory();
+      loadSlots(); loadVehicles(); loadHistory();
     }
 
     function logout() {
@@ -943,14 +970,28 @@
     function openRegModal() { document.getElementById('reg-modal').classList.add('open'); }
     function closeReg() { document.getElementById('reg-modal').classList.remove('open'); }
     async function registerMember() {
-      const name = document.getElementById('reg-name').value.trim();
-      const phone = document.getElementById('reg-phone').value.trim();
+      const owner_name = document.getElementById('reg-name').value.trim();
+      const vehicle_name = document.getElementById('reg-vehicle').value.trim();
       const plate = document.getElementById('reg-plate').value.trim();
-      if (!name || !phone || !plate) { showToast('⚠️ Vui lòng nhập đủ thông tin!', true); return; }
-      await fetch('/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, phone, plate }) });
-      closeReg();
-      showToast('✅ Đăng ký thành viên thành công!');
-      ['reg-name', 'reg-phone', 'reg-plate'].forEach(id => document.getElementById(id).value = '');
+      if (!owner_name || !vehicle_name || !plate) { showToast('⚠️ Vui lòng nhập đủ thông tin!', true); return; }
+      try {
+        const res = await fetch('/api/vehicles/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ owner_name, vehicle_name, plate })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          showToast(data.msg || '❌ Đăng ký xe thất bại!', true);
+          return;
+        }
+        closeReg();
+        showToast('✅ Đăng ký xe thành công!');
+        ['reg-name', 'reg-vehicle', 'reg-plate'].forEach(id => document.getElementById(id).value = '');
+        loadVehicles();
+      } catch (e) {
+        showToast('❌ Lỗi kết nối máy chủ!', true);
+      }
     }
 
     // ── Gate ──
@@ -1002,11 +1043,31 @@
       } catch (e) { }
     }
 
-    // ── History ──
-    async function loadHistory() {
+    // ── Vehicles ──
+    async function loadVehicles() {
       try {
-        const res = await fetch('/api/history');
+        const res = await fetch('/api/vehicles');
+        const vehicles = await res.json();
+        document.getElementById('vehicle-count').textContent = `${vehicles.length} xe`;
+        const tbody = document.getElementById('vehicle-body');
+        if (!vehicles || !vehicles.length) { tbody.innerHTML = '<tr class="empty-row"><td colspan="5">Chưa có dữ liệu</td></tr>'; return; }
+        tbody.innerHTML = vehicles.map((v, i) => `
+        <tr style="cursor:pointer" onclick="loadVehicleHistory('${v.plate}')">
+          <td style="color:var(--muted);font-size:12px">${i + 1}</td>
+          <td>${v.owner_name || '---'}</td>
+          <td>${v.vehicle_name || '---'}</td>
+          <td><span class="plate-tag">${v.plate || '---'}</span></td>
+          <td><span class="badge ${v.parking_status === 'in' ? 'b-green' : 'b-red'}">${v.parking_status === 'in' ? 'Đang trong bãi' : 'Đang ở ngoài'}</span></td>
+        </tr>`).join('');
+      } catch (e) { }
+    }
+
+    // ── History ──
+    async function renderHistory(url, title) {
+      try {
+        const res = await fetch(url);
         const rows = await res.json();
+        document.getElementById('history-title').textContent = title;
         document.getElementById('rec-count').textContent = `${rows.length} bản ghi`;
         const tbody = document.getElementById('history-body');
         if (!rows || !rows.length) { tbody.innerHTML = '<tr class="empty-row"><td colspan="5">Chưa có dữ liệu</td></tr>'; return; }
@@ -1019,6 +1080,23 @@
           <td><span class="badge ${r.status === 'Đã ra' ? 'b-red' : 'b-green'}">${r.status || '---'}</span></td>
         </tr>`).join('');
       } catch (e) { }
+    }
+
+    async function loadHistory() {
+      currentHistoryPlate = null;
+      return renderHistory('/api/history', '📋 Lịch sử ra vào');
+    }
+
+    async function loadVehicleHistory(plate) {
+      currentHistoryPlate = plate;
+      return renderHistory(`/api/vehicles/${plate}/history`, `📋 Lịch sử xe ${plate}`);
+    }
+
+    async function refreshCurrentHistory() {
+      if (currentHistoryPlate) {
+        return renderHistory(`/api/vehicles/${currentHistoryPlate}/history`, `📋 Lịch sử xe ${currentHistoryPlate}`);
+      }
+      return renderHistory('/api/history', '📋 Lịch sử ra vào');
     }
 
     // ── Toast ──
@@ -1038,7 +1116,8 @@
     setInterval(() => {
       if (isLoggedIn()) {
         loadSlots();
-        loadHistory();
+        loadVehicles();
+        refreshCurrentHistory();
         pollGateStatus();
       }
     }, 3000);

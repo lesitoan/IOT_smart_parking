@@ -2,28 +2,30 @@ import os
 import cv2
 import time
 import re
-import json
 import uuid
 import imutils
 import numpy as np
-import paho.mqtt.client as mqtt
+import requests
+from collections import defaultdict
 from ultralytics import YOLO
 from paddleocr import PaddleOCR
 
 # =========================
 # CONFIG
 # =========================
-STREAM_URL = "http://192.168.53.153"
-MQTT_BROKER = "broker.hivemq.com"
-MQTT_PORT = 1883
-MQTT_CLIENT_ID = f"detect_license_{uuid.uuid4().hex[:8]}"
-MQTT_TOPIC_PLATE_EVENT = "smart_parking/plate/event"
+STREAM_URL = "http://192.168.45.153"
+BACKEND_URL = "http://127.0.0.1:5000"
 
 CONF_THRES = 0.7
 OCR_THRES = 0.80
 
-STABLE_TIME = 3.5   # ⬅️ ổn định 3–4 giây mới chụp
 COOLDOWN = 3
+DETECT_EVERY = 2
+OCR_EVERY = 2
+INFER_WIDTH = 640
+MIN_HITS = 3
+PLATE_LOG_FILE = "plate_test_log.txt"
+PLATE_CHECK_URL = f"{BACKEND_URL}/api/plate/check"
 
 os.makedirs("captures", exist_ok=True)
 
@@ -34,23 +36,42 @@ model = YOLO("best.pt")
 ocr = PaddleOCR(use_angle_cls=True, lang='en')
 
 cap = cv2.VideoCapture(STREAM_URL)
-mqtt_client = mqtt.Client(client_id=MQTT_CLIENT_ID)
-mqtt_client.connect(MQTT_BROKER, MQTT_PORT, keepalive=60)
-mqtt_client.loop_start()
+cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
 whitelist = re.compile(r'[A-Z0-9]')
 
 captured = set()
 last_time = 0
+frame_count = 0
+last_results = []
+last_text = ""
+last_avg_conf = 0
+last_box = None
+plate_counts = defaultdict(int)
+last_submit_time = 0
+submitted_counts = defaultdict(int)
 
-# =========================
-# STABILITY VARIABLES
-# =========================
-stable_text = None
-stable_start_time = 0
+
+def send_plate_to_backend(plate_text, confidence):
+    payload = {
+        "event_id": str(uuid.uuid4()),
+        "plate": plate_text,
+        "confidence": float(round(confidence, 4)),
+        "source": "detect_license"
+    }
+    try:
+        res = requests.post(PLATE_CHECK_URL, json=payload, timeout=3)
+        if res.ok:
+            data = res.json()
+            print(f"[BACKEND] plate={plate_text} ok={data.get('ok')} direction={data.get('direction')} registered={data.get('registered')} gate_opened={data.get('gate_opened')}")
+        else:
+            print(f"[BACKEND] HTTP {res.status_code}: {res.text}")
+    except Exception as e:
+        print(f"[BACKEND] request error: {e}")
 
 
 print("🚀 Running ESP32-CAM Stable Capture...")
+print(f"🔗 Backend plate check: {PLATE_CHECK_URL}")
 
 
 # =========================
@@ -63,66 +84,61 @@ while True:
         print("❌ Stream error")
         break
 
+    frame_count += 1
     H, W = frame.shape[:2]
     cx, cy = W // 2, H // 2
-
     display = frame.copy()
+    should_detect = frame_count % DETECT_EVERY == 0
+    should_ocr = frame_count % OCR_EVERY == 0
+    candidates = []
 
-    results = model(frame)
+    if should_detect:
+        infer_frame = imutils.resize(frame, width=INFER_WIDTH) if W > INFER_WIDTH else frame
+        scale_x = W / infer_frame.shape[1]
+        scale_y = H / infer_frame.shape[0]
+        last_results = model(infer_frame, verbose=False)
 
-    for r in results:
-
-        if r.boxes is None:
-            continue
-
-        for i in range(len(r.boxes.cls)):
-
-            if int(r.boxes.cls[i]) != 0:
+        for r in last_results:
+            if r.boxes is None:
                 continue
 
-            conf = float(r.boxes.conf[i])
-            if conf < CONF_THRES:
-                continue
+            for i in range(len(r.boxes.cls)):
+                if int(r.boxes.cls[i]) != 0:
+                    continue
 
-            x1, y1, x2, y2 = map(int, r.boxes.xyxy[i])
+                conf = float(r.boxes.conf[i])
+                if conf < CONF_THRES:
+                    continue
 
-            # =========================
-            # 1. NOT CUT
-            # =========================
-            if x1 < 0 or y1 < 0 or x2 > W or y2 > H:
-                continue
+                x1, y1, x2, y2 = map(int, r.boxes.xyxy[i])
+                x1 = int(x1 * scale_x)
+                y1 = int(y1 * scale_y)
+                x2 = int(x2 * scale_x)
+                y2 = int(y2 * scale_y)
 
-            bw = x2 - x1
-            bh = y2 - y1
+                if x1 < 0 or y1 < 0 or x2 > W or y2 > H:
+                    continue
 
-            # =========================
-            # 2. SIZE CHECK
-            # =========================
-            if bw < 70 or bh < 25:
-                continue
+                bw = x2 - x1
+                bh = y2 - y1
+                if bw < 70 or bh < 25:
+                    continue
 
-            # =========================
-            # 3. CENTER CHECK (soft)
-            # =========================
-            bx = (x1 + x2) // 2
-            by = (y1 + y2) // 2
+                bx = (x1 + x2) // 2
+                by = (y1 + y2) // 2
+                if abs(bx - cx) > W * 0.35 or abs(by - cy) > H * 0.35:
+                    continue
 
-            if abs(bx - cx) > W * 0.35:
-                continue
+                candidates.append((x1, y1, x2, y2, conf))
 
-            if abs(by - cy) > H * 0.35:
-                continue
+        last_box = max(candidates, key=lambda item: item[4]) if candidates else None
 
-            plate = frame[y1:y2, x1:x2]
+    if last_box:
+        x1, y1, x2, y2, conf = last_box
+        plate = frame[y1:y2, x1:x2]
 
-            if plate.size == 0:
-                continue
-
-            # =========================
-            # 4. OCR
-            # =========================
+        if should_ocr and plate.size != 0:
             res = ocr.ocr(cv2.cvtColor(plate, cv2.COLOR_BGR2RGB))
-
             text = ""
             confs = []
 
@@ -131,103 +147,30 @@ while True:
                     text += line[1][0]
                     confs.append(line[1][1])
 
-            text = "".join(whitelist.findall(text))
-            avg_conf = np.mean(confs) if confs else 0
+            last_text = "".join(whitelist.findall(text))
+            last_avg_conf = np.mean(confs) if confs else 0
 
-            # =========================
-            # DRAW
-            # =========================
-            cv2.rectangle(display, (x1, y1), (x2, y2), (0, 255, 0), 2)
+        cv2.rectangle(display, (x1, y1), (x2, y2), (0, 255, 0), 2)
 
-            if text:
-                cv2.putText(display, text, (x1, y1 - 10),
-cv2.FONT_HERSHEY_SIMPLEX,
-                            1, (0, 255, 255), 2)
+        if last_text:
+            cv2.putText(display, last_text, (x1, y1 - 10),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        1, (0, 255, 255), 2)
 
-            # =========================
-            # VALIDATION
-            # =========================
-            if len(text) < 5:
-                stable_text = None
-                stable_start_time = 0
-                continue
+        if len(last_text) >= 5 and last_avg_conf >= OCR_THRES:
+            ts = time.strftime("%Y-%m-%d %H:%M:%S")
+            plate_counts[last_text] += 1
+            with open(PLATE_LOG_FILE, "a", encoding="utf-8") as f:
+                f.write(f"{ts}\t{last_text}\tconf={last_avg_conf:.3f}\thits={plate_counts[last_text]}\n")
 
-            if avg_conf < OCR_THRES:
-                stable_text = None
-                stable_start_time = 0
-                continue
+            print(f"[OCR] {last_text} conf={last_avg_conf:.3f} hits={plate_counts[last_text]}")
 
-            now = time.time()
+            if plate_counts[last_text] >= MIN_HITS and (time.time() - last_submit_time >= COOLDOWN):
+                send_plate_to_backend(last_text, last_avg_conf)
+                last_submit_time = time.time()
+                submitted_counts[last_text] += 1
+                plate_counts[last_text] = 0
 
-            # =========================
-            # STABLE LOGIC (3–4s)
-            # =========================
-            if stable_text is None:
-                stable_text = text
-                stable_start_time = now
-                continue
-
-            if text != stable_text:
-                stable_text = text
-                stable_start_time = now
-                continue
-
-            # =========================
-            # READY TO CAPTURE
-            # =========================
-            if now - stable_start_time >= STABLE_TIME:
-
-                if text in captured:
-                    stable_text = None
-                    stable_start_time = 0
-                    continue
-
-                if now - last_time < COOLDOWN:
-                    stable_text = None
-                    stable_start_time = 0
-                    continue
-
-                ts = time.strftime("%Y%m%d_%H%M%S")
-
-                cv2.imwrite(f"captures/plate_{text}_{ts}.jpg", plate)
-
-                full = display.copy()
-                cv2.putText(full,
-                            f"STABLE CAPTURE {text}",
-                            (50, 80),
-                            cv2.FONT_HERSHEY_SIMPLEX,
-                            1.5,
-                            (0, 0, 255),
-                            3)
-
-                cv2.imwrite(f"captures/full_{text}_{ts}.jpg", full)
-
-                print("📸 STABLE CAPTURE:", text)
-                event = {
-                    "event_id": str(uuid.uuid4()),
-                    "plate": text,
-                    "event_type": "PLATE_DETECTED",
-                    "camera_id": "cam_gate",
-                    "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                    "confidence": float(round(avg_conf, 4))
-                }
-                mqtt_client.publish(
-                    MQTT_TOPIC_PLATE_EVENT,
-                    json.dumps(event),
-                    qos=1,
-                    retain=False
-                )
-                print("📡 MQTT SENT:", event)
-
-                captured.add(text)
-                last_time = now
-
-                stable_text = None
-                stable_start_time = 0
-
-    # =========================
-    # SHOW
-    # =========================
     display = imutils.resize(display, width=720)
     cv2.imshow("ESP32-CAM Stable ANPR", display)
 
@@ -236,5 +179,3 @@ cv2.FONT_HERSHEY_SIMPLEX,
 
 cap.release()
 cv2.destroyAllWindows()
-mqtt_client.loop_stop()
-mqtt_client.disconnect()

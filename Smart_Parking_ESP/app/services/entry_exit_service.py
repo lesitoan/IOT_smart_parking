@@ -4,16 +4,15 @@ import time
 from datetime import datetime
 
 from app.models.log import LogModel
+from app.models.member import MemberModel
 
 _plate_whitelist = re.compile(r"[A-Z0-9]")
 _lock = threading.Lock()
 _recent_events: dict[str, float] = {}
 _recent_actions: dict[str, float] = {}
 
-MIN_OUT_SECONDS = 10
-ACTION_COOLDOWN_SECONDS = 5
-EVENT_CACHE_SECONDS = 120
-DEFAULT_NAME = "Guest"
+ACTION_COOLDOWN_SECONDS = 60
+EVENT_CACHE_SECONDS = 60
 
 
 def _normalize_plate(plate: str) -> str:
@@ -42,56 +41,66 @@ def _cleanup_cache(now: float):
 
 
 def _find_latest_open_entry(plate: str) -> dict | None:
-    logs = LogModel.get_all()
-    if not logs:
-        return None
-
-    sorted_logs = sorted(logs, key=lambda row: row.get("time", ""))
-    open_entry = None
-    for row in sorted_logs:
-        if _normalize_plate(row.get("plate", "")) != plate:
-            continue
-        direction = str(row.get("direction", "")).strip().lower()
-        if direction == "in":
-            open_entry = row
-        elif direction == "out":
-            open_entry = None
-    return open_entry
+    return LogModel.get_latest_open_entry(_normalize_plate(plate))
 
 
 def process_plate_event(payload: dict) -> dict:
     now = time.time()
     event_id = str(payload.get("event_id", "")).strip()
     plate = _normalize_plate(payload.get("plate", ""))
+    confidence = payload.get("confidence")
 
     if not plate:
-        return {"ok": False, "reason": "invalid_plate"}
+        return {"ok": False, "reason": "invalid_plate", "gate_opened": False}
 
     with _lock:
         _cleanup_cache(now)
 
         if event_id and event_id in _recent_events:
-            return {"ok": False, "reason": "duplicate_event"}
+            return {"ok": False, "plate": plate, "reason": "duplicate_event", "gate_opened": False}
 
-        last_action_key = f"{plate}"
-        last_action_time = _recent_actions.get(last_action_key, 0.0)
+        last_action_time = _recent_actions.get(plate, 0.0)
         if now - last_action_time < ACTION_COOLDOWN_SECONDS:
-            return {"ok": False, "reason": "cooldown"}
+            return {"ok": False, "plate": plate, "reason": "cooldown", "gate_opened": False}
 
-        open_entry = _find_latest_open_entry(plate)
-        action = "In"
-        if open_entry:
-            entry_dt = _parse_time(open_entry.get("time"))
-            enough_stay = True
-            if entry_dt:
-                enough_stay = (datetime.now() - entry_dt).total_seconds() >= MIN_OUT_SECONDS
-            if enough_stay:
-                action = "Out"
+        vehicle = MemberModel.get_vehicle_by_plate(plate)
+        if not vehicle:
+            if event_id:
+                _recent_events[event_id] = now
+            return {
+                "ok": False,
+                "plate": plate,
+                "registered": False,
+                "reason": "not_registered",
+                "gate_opened": False
+            }
 
-        LogModel.add_log(DEFAULT_NAME, plate, direction=action)
+        current = LogModel.find_current_by_plate(plate)
+        if current:
+            session = LogModel.finish_parking_session(plate)
+            direction = "Out"
+        else:
+            session = LogModel.start_parking_session(vehicle)
+            direction = "In"
+
+        gate_opened = False
+        try:
+            from app.core.mqtt_client import publish_gate
+            gate_opened = publish_gate("open")
+        except Exception as e:
+            print(f"Gate publish error: {e}")
 
         if event_id:
             _recent_events[event_id] = now
-        _recent_actions[last_action_key] = now
+        _recent_actions[plate] = now
 
-    return {"ok": True, "plate": plate, "direction": action}
+    return {
+        "ok": True,
+        "plate": plate,
+        "registered": True,
+        "direction": direction,
+        "gate_opened": gate_opened,
+        "vehicle": vehicle,
+        "session": session,
+        "confidence": confidence
+    }

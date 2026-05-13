@@ -91,55 +91,87 @@ def api_slots():
 # ── Parking history ────────────────────────────────────────────────────────
 @api_bp.route('/history', methods=['GET'])
 def api_history():
-    """Lịch sử vào/ra theo dạng session: STT, BKS, thời gian vào, thời gian ra, trạng thái."""
     try:
-        all_logs = LogModel.get_all()
-        if not all_logs:
-            return jsonify([])
-
-        all_logs_sorted = sorted(all_logs, key=lambda x: x.get('time', ''))
-
-        sessions_order = []
-        sessions_map   = {}
-
-        for log in all_logs_sorted:
-            plate     = log.get('plate', '---')
-            direction = log.get('direction', 'In')
-            time_val  = log.get('time', '---')
-            name      = log.get('name', '---')
-
-            if direction == 'In':
-                session = {
-                    'plate':      plate,
-                    'name':       name,
-                    'entry_time': time_val,
-                    'exit_time':  '---',
-                    'status':     'Đang gửi'
-                }
-                sessions_map[plate] = session
-                sessions_order.append(session)
-            elif direction == 'Out' and plate in sessions_map:
-                sessions_map[plate]['exit_time'] = time_val
-                sessions_map[plate]['status']    = 'Đã ra'
-
-        result = list(reversed(sessions_order))
-        for i, row in enumerate(result, 1):
-            row['stt'] = i
-
-        return jsonify(result)
+        plate = MemberModel.normalize_plate(request.args.get('plate', ''))
+        return jsonify(LogModel.build_history_rows(plate or None))
     except Exception as e:
         print(f"History error: {e}")
         return jsonify([])
 
 
+# ── Registered vehicles ─────────────────────────────────────────────────────
+@api_bp.route('/vehicles', methods=['GET'])
+def api_vehicles():
+    try:
+        vehicles = MemberModel.get_registered_vehicles()
+        status_map = LogModel.get_vehicle_status_map()
+        for vehicle in vehicles:
+            vehicle['parking_status'] = 'in' if vehicle.get('plate') in status_map else 'out'
+        return jsonify(vehicles)
+    except Exception as e:
+        print(f"Vehicles error: {e}")
+        return jsonify([])
+
+
+@api_bp.route('/vehicles/register', methods=['POST'])
+def register_vehicle():
+    data = request.json or {}
+    plate = data.get('plate', '')
+    owner_name = str(data.get('owner_name', '')).strip()
+    vehicle_name = str(data.get('vehicle_name', '')).strip()
+
+    if not plate or not owner_name or not vehicle_name:
+        return jsonify({"status": "error", "msg": "plate, owner_name and vehicle_name are required"}), 400
+
+    try:
+        vehicle = MemberModel.add_registered_vehicle(plate, owner_name, vehicle_name)
+        return jsonify({"status": "success", "vehicle": vehicle})
+    except ValueError as e:
+        return jsonify({"status": "error", "msg": str(e)}), 400
+    except Exception as e:
+        print(f"Register vehicle error: {e}")
+        return jsonify({"status": "error", "msg": str(e)}), 500
+
+
+@api_bp.route('/vehicles/<plate>/history', methods=['GET'])
+def vehicle_history(plate):
+    normalized_plate = MemberModel.normalize_plate(plate)
+    if not normalized_plate:
+        return jsonify([])
+    return jsonify(LogModel.get_vehicle_history(normalized_plate))
+
+
+# ── Plate check via HTTP API ─────────────────────────────────────────────────
+@api_bp.route('/plate/check', methods=['POST'])
+def plate_check():
+    data = request.json or {}
+    try:
+        from app.services.entry_exit_service import process_plate_event
+        result = process_plate_event(data)
+        status_code = 200 if result.get('ok') else 400
+        if result.get('reason') in ('not_registered', 'cooldown', 'duplicate_event'):
+            status_code = 200
+        return jsonify(result), status_code
+    except Exception as e:
+        print(f"Plate check error: {e}")
+        return jsonify({"ok": False, "reason": "server_error", "msg": str(e), "gate_opened": False}), 500
+
+
+@api_bp.route('/plate/entry', methods=['POST'])
+def plate_entry():
+    return plate_check()
+
+
 # ── Member registration ────────────────────────────────────────────────────
 @api_bp.route('/register', methods=['POST'])
 def register():
-    data = request.json
-    name = data.get('name')
-    if name:
-        MemberModel.add_member(name, data.get('phone'), data.get('plate'))
-        return jsonify({"status": "success"})
+    data = request.json or {}
+    owner_name = data.get('owner_name') or data.get('name')
+    vehicle_name = data.get('vehicle_name') or data.get('phone') or '---'
+    plate = data.get('plate')
+    if owner_name and plate:
+        vehicle = MemberModel.add_registered_vehicle(plate, owner_name, vehicle_name)
+        return jsonify({"status": "success", "vehicle": vehicle})
     return jsonify({"status": "error"}), 400
 
 

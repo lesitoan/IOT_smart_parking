@@ -126,3 +126,5 @@ captures/
 inputs/
 # Uncomment the line below if you don't want to track the model file (best.pt) on git since it is quite large (40MB)
 # *.pt
+
+plate_test_log.txt

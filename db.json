@@ -1,27 +1,109 @@
 {
-    "admins": {
-      "admin": {
-        "password": "123456"
-      }
+  "admins": {
+    "admin": {
+      "username": "admin",
+      "password": "123456",
+      "role": "admin",
+      "name": "Administrator"
+    }
+  },
+  "registered_vehicles": {
+    "59A12345": {
+      "plate": "59A12345",
+      "owner_name": "Nguyen Van A",
+      "vehicle_name": "Honda Vision",
+      "status": "active",
+      "created_at": "2026-05-14 08:00:00"
     },
-    "logs": {
-      "-Nlog001": {
-        "time": "2026-05-08 07:15:12",
-        "name": "Guest",
-        "plate": "43A12345",
-        "direction": "In"
-      },
-      "-Nlog002": {
-        "time": "2026-05-08 08:10:20",
-        "name": "Guest",
-        "plate": "92B67890",
-        "direction": "In"
-      },
-      "-Nlog003": {
-        "time": "2026-05-08 08:45:05",
-        "name": "Guest",
-        "plate": "92B67890",
-        "direction": "Out"
-      }
+    "51F88888": {
+      "plate": "51F88888",
+      "owner_name": "Tran Thi B",
+      "vehicle_name": "Yamaha Sirius",
+      "status": "active",
+      "created_at": "2026-05-14 08:05:00"
+    },
+    "30H99999": {
+      "plate": "30H99999",
+      "owner_name": "Le Van C",
+      "vehicle_name": "Toyota Vios",
+      "status": "active",
+      "created_at": "2026-05-14 08:10:00"
+    }
+  },
+  "current_parking": {
+    "59A12345": {
+      "plate": "59A12345",
+      "owner_name": "Nguyen Van A",
+      "vehicle_name": "Honda Vision",
+      "session_id": "sample_session_001",
+      "entry_time": "2026-05-14 09:00:00",
+      "status": "in"
+    }
+  },
+  "parking_sessions": {
+    "sample_session_001": {
+      "plate": "59A12345",
+      "owner_name": "Nguyen Van A",
+      "vehicle_name": "Honda Vision",
+      "entry_time": "2026-05-14 09:00:00",
+      "exit_time": "",
+      "status": "in"
+    },
+    "sample_session_002": {
+      "plate": "51F88888",
+      "owner_name": "Tran Thi B",
+      "vehicle_name": "Yamaha Sirius",
+      "entry_time": "2026-05-14 07:30:00",
+      "exit_time": "2026-05-14 08:20:00",
+      "status": "out"
+    }
+  },
+  "members": {
+    "Nguyen Van A": {
+      "phone": "",
+      "plate": "59A12345"
+    },
+    "Tran Thi B": {
+      "phone": "",
+      "plate": "51F88888"
+    },
+    "Le Van C": {
+      "phone": "",
+      "plate": "30H99999"
+    }
+  },
+  "logs": {
+    "sample_log_001": {
+      "time": "2026-05-14 09:00:00",
+      "name": "Nguyen Van A",
+      "plate": "59A12345",
+      "direction": "In"
+    },
+    "sample_log_002": {
+      "time": "2026-05-14 07:30:00",
+      "name": "Tran Thi B",
+      "plate": "51F88888",
+      "direction": "In"
+    },
+    "sample_log_003": {
+      "time": "2026-05-14 08:20:00",
+      "name": "Tran Thi B",
+      "plate": "51F88888",
+      "direction": "Out"
+    }
+  },
+  "slots": {
+    "slot1": {
+      "status": "empty"
+    },
+    "slot2": {
+      "status": "empty"
+    },
+    "slot3": {
+      "status": "empty"
+    },
+    "slot4": {
+      "status": "empty"
     }
   }
+}

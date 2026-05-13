@@ -30,7 +30,8 @@ def _on_connect(client, userdata, flags, rc):
         print(f"✅ MQTT connected to {Config.MQTT_BROKER}")
         client.subscribe(Config.MQTT_TOPIC_GATE_STATUS)
         client.subscribe(Config.MQTT_TOPIC_SLOTS)
-        client.subscribe(Config.MQTT_TOPIC_PLATE_EVENT)
+        # Bỏ subscribe PLATE_EVENT vì module detect_license đã tự ghi DB
+        # client.subscribe(Config.MQTT_TOPIC_PLATE_EVENT)
     else:
         _connected = False
         print(f"❌ MQTT connect failed, rc={rc}")
@@ -61,18 +62,19 @@ def _on_message(client, userdata, msg):
         except json.JSONDecodeError:
             print(f"[MQTT] Bad slots payload: {payload}")
 
-    elif topic == Config.MQTT_TOPIC_PLATE_EVENT:
-        try:
-            data = json.loads(payload)
-            result = process_plate_event(data)
-            if result.get("ok"):
-                print(f"[MQTT] Plate processed: {result}")
-            else:
-                print(f"[MQTT] Plate skipped: {result}")
-        except json.JSONDecodeError:
-            print(f"[MQTT] Bad plate payload: {payload}")
-        except Exception as e:
-            print(f"[MQTT] Plate processing error: {e}")
+    # Bỏ xử lý PLATE_EVENT
+    # elif topic == Config.MQTT_TOPIC_PLATE_EVENT:
+    #     try:
+    #         data = json.loads(payload)
+    #         result = process_plate_event(data)
+    #         if result.get("ok"):
+    #             print(f"[MQTT] Plate processed: {result}")
+    #         else:
+    #             print(f"[MQTT] Plate skipped: {result}")
+    #     except json.JSONDecodeError:
+    #         print(f"[MQTT] Bad plate payload: {payload}")
+    #     except Exception as e:
+    #         print(f"[MQTT] Plate processing error: {e}")
 
 
 # ── Public API ─────────────────────────────────────────────────────────────
