@@ -97,9 +97,10 @@ def init_mqtt():
     _client.on_connect    = _on_connect
     _client.on_disconnect = _on_disconnect
     _client.on_message    = _on_message
+    _client.reconnect_delay_set(min_delay=1, max_delay=10)
 
     try:
-        _client.connect(Config.MQTT_BROKER, Config.MQTT_PORT, keepalive=60)
+        _client.connect_async(Config.MQTT_BROKER, Config.MQTT_PORT, keepalive=60)
         _client.loop_start()   # background thread
         print(f"🔌 MQTT connecting to {Config.MQTT_BROKER}:{Config.MQTT_PORT}…")
     except Exception as e:
