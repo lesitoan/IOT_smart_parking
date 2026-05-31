@@ -13,7 +13,7 @@ from paddleocr import PaddleOCR
 # =========================
 # CONFIG
 # =========================
-STREAM_URL = "http://192.168.45.153"
+STREAM_URL = "http://192.168.1.9"
 BACKEND_URL = "http://127.0.0.1:5000"
 
 CONF_THRES = 0.7
@@ -26,6 +26,7 @@ INFER_WIDTH = 640
 MIN_HITS = 3
 PLATE_LOG_FILE = "plate_test_log.txt"
 PLATE_CHECK_URL = f"{BACKEND_URL}/api/plate/check"
+SHOW_WINDOW = os.getenv("SHOW_DETECT_WINDOW", "0") == "1"
 
 os.makedirs("captures", exist_ok=True)
 
@@ -72,6 +73,7 @@ def send_plate_to_backend(plate_text, confidence):
 
 print("🚀 Running ESP32-CAM Stable Capture...")
 print(f"🔗 Backend plate check: {PLATE_CHECK_URL}")
+print("ℹ️  SHOW_DETECT_WINDOW=1 để bật cửa sổ camera riêng. Mặc định stream hiển thị trên web Flask.")
 
 
 # =========================
@@ -171,11 +173,12 @@ while True:
                 submitted_counts[last_text] += 1
                 plate_counts[last_text] = 0
 
-    display = imutils.resize(display, width=720)
-    cv2.imshow("ESP32-CAM Stable ANPR", display)
+    if SHOW_WINDOW:
+        display = imutils.resize(display, width=720)
+        cv2.imshow("ESP32-CAM Stable ANPR", display)
 
-    if cv2.waitKey(1) & 0xFF == ord('q'):
-        break
+        if cv2.waitKey(1) & 0xFF == ord('q'):
+            break
 
 cap.release()
 cv2.destroyAllWindows()

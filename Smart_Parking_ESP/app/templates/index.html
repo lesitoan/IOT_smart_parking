@@ -354,15 +354,23 @@
 
     .main {
       padding: 18px 20px;
-      display: flex;
-      flex-direction: column;
+      display: grid;
+      grid-template-columns: minmax(460px, .95fr) minmax(560px, 1.25fr);
       gap: 14px
     }
 
     .top-row {
-      display: grid;
-      grid-template-columns: 3fr 2fr;
-      gap: 14px
+      display: contents
+    }
+
+    .top-row>.panel:first-child {
+      grid-column: 1;
+      grid-row: 1
+    }
+
+    .top-row>.panel:nth-child(2) {
+      grid-column: 1 / -1;
+      grid-row: 3
     }
 
     .panel {
@@ -407,16 +415,19 @@
 
     .camera-body {
       background: #000;
-      height: 300px;
+      height: 420px;
       display: flex;
       align-items: center;
-      justify-content: center
+      justify-content: center;
+      overflow: hidden
     }
 
     .camera-body img {
-      width: 100%;
+      width: auto;
+      max-width: 100%;
       height: 100%;
-      object-fit: cover
+      object-fit: contain;
+      background: #000
     }
 
     .cam-off {
@@ -437,7 +448,7 @@
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 8px;
-      height: 300px
+      height: 180px
     }
 
     .slot-card {
@@ -499,7 +510,9 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 16px
+      gap: 16px;
+      grid-column: 1 / -1;
+      grid-row: 2
     }
 
     .btn-gate {
@@ -549,6 +562,28 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       overflow: hidden
+    }
+
+    .history-panel {
+      min-width: 0;
+      grid-column: 2;
+      grid-row: 1
+    }
+
+    .history-panel>div:last-child {
+      max-height: 364px;
+      overflow: auto
+    }
+
+    .history-panel tbody td,
+    .history-panel thead th {
+      padding: 9px 12px;
+      font-size: 12px
+    }
+
+    .registered-panel {
+      grid-column: 1 / -1;
+      grid-row: 4
     }
 
     .tbl-hdr {
@@ -821,8 +856,8 @@
             <div class="dot-live"></div>Camera trực tiếp
           </div>
           <div class="camera-body">
-            <img id="cam-img" src="http://172.20.10.3:80/stream" alt=""
-              onerror="this.style.display='none';document.getElementById('cam-off').style.display='flex'">
+            <img id="cam-img" src="/camera/detect-stream" alt="" onerror="handleCameraError()"
+              onload="handleCameraLoad()">
             <div id="cam-off" class="cam-off" style="display:none">
               <span>📷</span><span>Camera chưa kết nối</span>
             </div>
@@ -858,7 +893,7 @@
       </div>
 
       <!-- Registered Vehicles Table -->
-      <div class="tbl-panel">
+      <div class="tbl-panel registered-panel">
         <div class="tbl-hdr">
           <h3>🚗 Xe đã đăng ký</h3>
           <span id="vehicle-count">0 xe</span>
@@ -884,7 +919,7 @@
       </div>
 
       <!-- History Table -->
-      <div class="tbl-panel">
+      <div class="tbl-panel history-panel">
         <div class="tbl-hdr">
           <h3 id="history-title">📋 Lịch sử ra vào</h3>
           <span id="rec-count">0 bản ghi</span>
@@ -1106,6 +1141,22 @@
       t.style.borderColor = warn ? 'var(--red)' : 'var(--green)';
       t.classList.add('show');
       setTimeout(() => t.classList.remove('show'), 3000);
+    }
+
+    function handleCameraError() {
+      const img = document.getElementById('cam-img');
+      const off = document.getElementById('cam-off');
+      img.style.display = 'none';
+      off.style.display = 'flex';
+      setTimeout(() => {
+        img.src = `/camera/detect-stream?t=${Date.now()}`;
+        img.style.display = 'block';
+      }, 2500);
+    }
+
+    function handleCameraLoad() {
+      document.getElementById('cam-off').style.display = 'none';
+      document.getElementById('cam-img').style.display = 'block';
     }
 
     // ── Init ──

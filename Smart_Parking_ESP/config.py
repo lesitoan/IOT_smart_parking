@@ -6,7 +6,7 @@ class Config:
     FIREBASE_DATABASE_URL = 'https://smartpacking-58e95-default-rtdb.firebaseio.com/'
 
     # OCR settings (for camera_ocr.py)
-    OCR_STREAM_URL = "http://172.20.10.3:80/stream"
+    OCR_STREAM_URL = os.getenv("OCR_STREAM_URL", "http://192.168.1.9")
     OCR_SCAN_INTERVAL = 3  # seconds
     OCR_MIN_CONFIDENCE = 0.4
 
