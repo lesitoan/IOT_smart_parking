@@ -17,10 +17,8 @@ AUTO_CLOSE_DELAY_SECONDS = 10
 GATE_RETRY_ATTEMPTS = 6
 GATE_RETRY_DELAY_SECONDS = 2
 
-# Arduino gate commands are currently reversed:
-# "close" opens the barrier, "open" closes it.
-GATE_OPEN_ACTION = "close"
-GATE_CLOSE_ACTION = "open"
+GATE_OPEN_ACTION = "open"
+GATE_CLOSE_ACTION = "close"
 
 
 def _normalize_plate(plate: str) -> str:
@@ -81,13 +79,14 @@ def _publish_gate_with_retry(action: str, label: str, attempt: int = 1, on_succe
     return False
 
 
-def _schedule_gate_close():
+def schedule_gate_close():
     def close_gate_with_retry():
         try:
             _publish_gate_with_retry(GATE_CLOSE_ACTION, "auto close")
         except Exception as e:
             print(f"Gate auto close error: {e}")
 
+    print(f"[GATE] auto close scheduled in {AUTO_CLOSE_DELAY_SECONDS}s")
     timer = threading.Timer(AUTO_CLOSE_DELAY_SECONDS, close_gate_with_retry)
     timer.daemon = True
     timer.start()
@@ -137,7 +136,7 @@ def process_plate_event(payload: dict) -> dict:
             gate_opened = _publish_gate_with_retry(
                 GATE_OPEN_ACTION,
                 f"open gate for plate {plate}",
-                on_success=_schedule_gate_close
+                on_success=schedule_gate_close
             )
         except Exception as e:
             print(f"Gate publish error: {e}")

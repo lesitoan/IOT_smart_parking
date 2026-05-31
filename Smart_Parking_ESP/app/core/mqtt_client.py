@@ -18,6 +18,7 @@ from app.services.entry_exit_service import process_plate_event
 _lock        = threading.Lock()
 _gate_status = "unknown"   # "open" | "closed" | "unknown"
 _slots: dict = {}          # {"slot1": "empty", "slot2": "occupied", ...}
+_fire_status = "unknown"   # "alert" | "normal" | "unknown"
 _client: mqtt.Client | None = None
 _connected   = False
 
@@ -30,6 +31,7 @@ def _on_connect(client, userdata, flags, rc):
         print(f"✅ MQTT connected to {Config.MQTT_BROKER}")
         client.subscribe(Config.MQTT_TOPIC_GATE_STATUS)
         client.subscribe(Config.MQTT_TOPIC_SLOTS)
+        client.subscribe(Config.MQTT_TOPIC_FIRE_STATUS)
         # Bỏ subscribe PLATE_EVENT vì module detect_license đã tự ghi DB
         # client.subscribe(Config.MQTT_TOPIC_PLATE_EVENT)
     else:
@@ -44,7 +46,7 @@ def _on_disconnect(client, userdata, rc):
 
 
 def _on_message(client, userdata, msg):
-    global _gate_status, _slots
+    global _gate_status, _slots, _fire_status
     topic   = msg.topic
     payload = msg.payload.decode("utf-8", errors="ignore").strip()
 
@@ -61,6 +63,12 @@ def _on_message(client, userdata, msg):
             print(f"[MQTT] Slots update: {data}")
         except json.JSONDecodeError:
             print(f"[MQTT] Bad slots payload: {payload}")
+
+    elif topic == Config.MQTT_TOPIC_FIRE_STATUS:
+        status = "alert" if payload == "alert" else "normal"
+        with _lock:
+            _fire_status = status
+        print(f"[MQTT] Fire status: {status}")
 
     # Bỏ xử lý PLATE_EVENT
     # elif topic == Config.MQTT_TOPIC_PLATE_EVENT:
@@ -130,6 +138,11 @@ def get_gate_status() -> str:
 def get_slots() -> dict:
     with _lock:
         return dict(_slots)
+
+
+def get_fire_status() -> str:
+    with _lock:
+        return _fire_status
 
 
 def is_connected() -> bool:

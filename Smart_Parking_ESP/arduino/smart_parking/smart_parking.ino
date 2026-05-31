@@ -31,7 +31,7 @@
 // ═══════════════════════════════════════════════════
 //  CONFIG — chỉnh sửa theo môi trường của bạn
 // ═══════════════════════════════════════════════════
-const char* WIFI_SSID     = "7TA";
+const char* WIFI_SSID     = "Kim Ngan";
 const char* WIFI_PASSWORD = "12341234";
 
 const char* MQTT_BROKER   = "broker.hivemq.com";
@@ -42,6 +42,7 @@ const char* MQTT_CLIENT_ID = "smart_parking_esp32";
 const char* TOPIC_GATE_CMD    = "smart_parking/gate/cmd";     // subscribe (nhận lệnh)
 const char* TOPIC_GATE_STATUS = "smart_parking/gate/status";  // publish   (gửi trạng thái)
 const char* TOPIC_SLOTS       = "smart_parking/slots";        // publish   (gửi ô đỗ)
+const char* TOPIC_FIRE_STATUS = "smart_parking/fire/status";  // publish   (gửi trạng thái cháy)
 
 // ═══════════════════════════════════════════════════
 //  PIN MAP
@@ -54,14 +55,17 @@ const char* TOPIC_SLOTS       = "smart_parking/slots";        // publish   (gử
 #define FIRE_SENSOR 14   // Cảm biến lửa/khói
 #define BUTTON      12   // Nút bấm thủ công
 #define SERVO_PIN   13   // Servo barie
+#define BUZZER_PIN  23   // Buzzer +
 
 // ═══════════════════════════════════════════════════
 //  CONSTANTS
 // ═══════════════════════════════════════════════════
-#define GATE_OPEN_ANGLE  90
-#define GATE_CLOSE_ANGLE  0
+#define GATE_OPEN_ANGLE   0
+#define GATE_CLOSE_ANGLE 90
 #define DEBOUNCE_MS      300
 #define PUBLISH_INTERVAL 2000   // ms giữa 2 lần publish slots
+#define FIRE_BEEP_ON_MS  250
+#define FIRE_BEEP_OFF_MS 250
 
 // ═══════════════════════════════════════════════════
 //  OBJECTS
@@ -75,8 +79,11 @@ PubSubClient      mqttClient(wifiClient);
 //  STATE
 // ═══════════════════════════════════════════════════
 bool          gateOpen       = false;
+bool          fireAlarmActive = false;
+bool          fireBuzzerOn   = false;
 unsigned long lastBtnPress   = 0;
 unsigned long lastPublish    = 0;
+unsigned long lastFireBeepToggle = 0;
 
 // ═══════════════════════════════════════════════════
 //  FORWARD DECLARATIONS
@@ -88,7 +95,13 @@ void mqttCallback(char* topic, byte* payload, unsigned int length);
 void mqttReconnect();
 void publishGateStatus();
 void publishSlots(int s1, int s2, int s3, int s4);
+void publishFireStatus(bool fireAlert);
 void updateLCD(int freeSlots, bool fireAlert);
+void beepSuccess();
+void handleFireEmergency(bool fireAlert);
+void startFireAlarm();
+void stopFireAlarm();
+void updateFireAlarmBuzzer();
 
 // ═══════════════════════════════════════════════════
 //  SETUP
@@ -104,6 +117,8 @@ void setup() {
   pinMode(IR_GATE,     INPUT);
   pinMode(FIRE_SENSOR, INPUT);
   pinMode(BUTTON,      INPUT);
+  pinMode(BUZZER_PIN,  OUTPUT);
+  digitalWrite(BUZZER_PIN, LOW);
 
   // Servo
   gateServo.attach(SERVO_PIN);
@@ -162,6 +177,7 @@ void loop() {
                 + (slot3 == HIGH) + (slot4 == HIGH);
 
   bool fireAlert = (fire == LOW);  // LOW = phát hiện lửa (tùy module)
+  handleFireEmergency(fireAlert);
 
   // ── LCD ──
   updateLCD(freeSlots, fireAlert);
@@ -172,7 +188,7 @@ void loop() {
                 digitalRead(IR_GATE), fire, btn, freeSlots);
 
   // ── Nút bấm thủ công ──
-  if (btn == HIGH && millis() - lastBtnPress > DEBOUNCE_MS) {
+  if (!fireAlert && btn == HIGH && millis() - lastBtnPress > DEBOUNCE_MS) {
     lastBtnPress = millis();
     Serial.println("[Button] Pressed -> toggle gate");
     toggleGate();
@@ -183,6 +199,7 @@ void loop() {
     lastPublish = millis();
     publishSlots(slot1, slot2, slot3, slot4);
     publishGateStatus();
+    publishFireStatus(fireAlert);
   }
 
   delay(100);
@@ -225,9 +242,14 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
 
   if (String(topic) == TOPIC_GATE_CMD) {
     if (msg == "open") {
+      if (!fireAlarmActive) beepSuccess();
       openGate();
     } else if (msg == "close") {
-      closeGate();
+      if (fireAlarmActive) {
+        Serial.println("[MQTT] Close ignored during fire alert");
+      } else {
+        closeGate();
+      }
     } else {
       Serial.printf("[MQTT] Unknown gate command: %s\n", msg.c_str());
     }
@@ -272,6 +294,12 @@ void publishSlots(int s1, int s2, int s3, int s4) {
   Serial.printf("[MQTT] Published slots: %s\n", buf);
 }
 
+void publishFireStatus(bool fireAlert) {
+  const char* status = fireAlert ? "alert" : "normal";
+  mqttClient.publish(TOPIC_FIRE_STATUS, status, true);
+  Serial.printf("[MQTT] Published fire status: %s\n", status);
+}
+
 // ═══════════════════════════════════════════════════
 //  LCD
 // ═══════════════════════════════════════════════════
@@ -290,5 +318,56 @@ void updateLCD(int freeSlots, bool fireAlert) {
     lcd.print("!! FIRE ALERT!! ");
   } else {
     lcd.print("System Normal   ");
+  }
+}
+
+void beepSuccess() {
+  digitalWrite(BUZZER_PIN, HIGH);
+  delay(80);
+  digitalWrite(BUZZER_PIN, LOW);
+}
+
+void handleFireEmergency(bool fireAlert) {
+  if (fireAlert) {
+    startFireAlarm();
+  } else {
+    stopFireAlarm();
+  }
+}
+
+void startFireAlarm() {
+  if (!fireAlarmActive) {
+    fireAlarmActive = true;
+    fireBuzzerOn = false;
+    lastFireBeepToggle = 0;
+    Serial.println("[Fire] Alert -> open gate and start alarm");
+    publishFireStatus(true);
+  }
+
+  updateFireAlarmBuzzer();
+
+  if (!gateOpen) {
+    openGate();
+  }
+}
+
+void stopFireAlarm() {
+  if (!fireAlarmActive) return;
+
+  fireAlarmActive = false;
+  fireBuzzerOn = false;
+  digitalWrite(BUZZER_PIN, LOW);
+  publishFireStatus(false);
+  Serial.println("[Fire] Clear -> stop alarm");
+}
+
+void updateFireAlarmBuzzer() {
+  unsigned long now = millis();
+  unsigned long interval = fireBuzzerOn ? FIRE_BEEP_ON_MS : FIRE_BEEP_OFF_MS;
+
+  if (lastFireBeepToggle == 0 || now - lastFireBeepToggle >= interval) {
+    fireBuzzerOn = !fireBuzzerOn;
+    lastFireBeepToggle = now;
+    digitalWrite(BUZZER_PIN, fireBuzzerOn ? HIGH : LOW);
   }
 }

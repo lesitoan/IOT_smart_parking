@@ -2,7 +2,8 @@ from flask import Blueprint, jsonify, request
 from app.models.member import MemberModel
 from app.models.log import LogModel
 from app.models.admin import AdminModel
-from app.core.mqtt_client import publish_gate, get_gate_status, get_slots, is_connected
+from app.core.mqtt_client import publish_gate, get_gate_status, get_slots, get_fire_status, is_connected
+from app.services.entry_exit_service import GATE_CLOSE_ACTION, GATE_OPEN_ACTION, schedule_gate_close
 
 api_bp = Blueprint('api', __name__, url_prefix='/api')
 
@@ -29,10 +30,18 @@ def gate_control(action):
     if action not in ('open', 'close'):
         return jsonify({"status": "error", "msg": "action must be open or close"}), 400
 
-    ok = publish_gate(action)
+    mqtt_action = GATE_OPEN_ACTION if action == 'open' else GATE_CLOSE_ACTION
+    ok = publish_gate(mqtt_action)
+    auto_close_scheduled = False
+    if ok and action == 'open':
+        schedule_gate_close()
+        auto_close_scheduled = True
+
     return jsonify({
         "status": "success" if ok else "mqtt_offline",
         "action": action,
+        "mqtt_action": mqtt_action,
+        "auto_close_scheduled": auto_close_scheduled,
         "mqtt_connected": is_connected()
     })
 
@@ -42,6 +51,16 @@ def gate_status():
     """Trả về trạng thái cổng và kết nối MQTT."""
     return jsonify({
         "gate": get_gate_status(),
+        "mqtt_connected": is_connected()
+    })
+
+
+@api_bp.route('/fire/status', methods=['GET'])
+def fire_status():
+    status = get_fire_status()
+    return jsonify({
+        "status": status,
+        "alert": status == "alert",
         "mqtt_connected": is_connected()
     })
 

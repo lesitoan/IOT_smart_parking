@@ -759,6 +759,46 @@
       transform: translateY(0);
       opacity: 1
     }
+
+    #fire-alert {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(127, 29, 29, .72);
+      z-index: 500;
+      padding: 20px;
+    }
+
+    #fire-alert.active {
+      display: flex;
+    }
+
+    .fire-alert-box {
+      width: min(520px, 100%);
+      border: 2px solid #fecaca;
+      border-radius: 8px;
+      background: #991b1b;
+      color: #fff;
+      padding: 28px;
+      text-align: center;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, .42);
+    }
+
+    .fire-alert-box h2 {
+      margin: 0 0 10px;
+      font-size: 30px;
+      letter-spacing: 0;
+    }
+
+    .fire-alert-box p {
+      margin: 0;
+      color: #fee2e2;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
   </style>
 </head>
 
@@ -888,8 +928,8 @@
 
       <!-- Gate Buttons -->
       <div class="gate-row">
-        <button id="btn-open" class="btn-gate btn-open" onclick="control('close')" disabled>🔓 Mở barie</button>
-        <button id="btn-close" class="btn-gate btn-close" onclick="control('open')" disabled>🔒 Đóng barie</button>
+        <button id="btn-open" class="btn-gate btn-open" onclick="control('open')" disabled>🔓 Mở barie</button>
+        <button id="btn-close" class="btn-gate btn-close" onclick="control('close')" disabled>🔒 Đóng barie</button>
       </div>
 
       <!-- Registered Vehicles Table -->
@@ -963,17 +1003,75 @@
 
   <div id="toast"></div>
 
+  <div id="fire-alert" role="alert" aria-live="assertive">
+    <div class="fire-alert-box">
+      <h2>CANH BAO CHAY</h2>
+      <p>He thong phat hien tin hieu chay. Barie dang duoc mo de dam bao thoat hiem.</p>
+    </div>
+  </div>
+  <audio id="fire-audio" src="/static/am_thanh_bao_chay.wav" preload="auto" loop></audio>
+
   <script>
     // ── State ──
     function isLoggedIn() { return localStorage.getItem('isLoggedIn') === 'true'; }
     let currentHistoryPlate = null;
+    let fireAlertActive = false;
+    let fireAudioUnlocked = false;
+
+    function getFireAudio() {
+      const audio = document.getElementById('fire-audio');
+      audio.loop = true;
+      audio.volume = 1;
+      return audio;
+    }
+
+    function playFireAudio() {
+      const audio = getFireAudio();
+      const playResult = audio.play();
+      if (playResult && typeof playResult.then === 'function') {
+        playResult
+          .then(() => { fireAudioUnlocked = true; })
+          .catch(err => console.warn('[FireAudio] play blocked:', err));
+      }
+    }
+
+    function unlockFireAudio() {
+      if (fireAudioUnlocked) {
+        if (fireAlertActive) playFireAudio();
+        return;
+      }
+
+      const audio = getFireAudio();
+      audio.muted = true;
+      const playResult = audio.play();
+      if (playResult && typeof playResult.then === 'function') {
+        playResult
+          .then(() => {
+            audio.pause();
+            audio.currentTime = 0;
+            audio.muted = false;
+            fireAudioUnlocked = true;
+            if (fireAlertActive) playFireAudio();
+          })
+          .catch(() => {
+            audio.muted = false;
+            if (fireAlertActive) playFireAudio();
+          });
+      }
+    }
+
+    ['click', 'keydown', 'touchstart'].forEach(eventName => {
+      document.addEventListener(eventName, unlockFireAudio, { passive: true });
+    });
 
     function showDashboard() {
       document.getElementById('landing').style.display = 'none';
       document.getElementById('dashboard').style.display = 'flex';
       document.getElementById('btn-open').disabled = false;
       document.getElementById('btn-close').disabled = false;
+      unlockFireAudio();
       loadSlots(); loadVehicles(); loadHistory();
+      pollFireStatus();
     }
 
     function logout() {
@@ -1062,6 +1160,29 @@
     }
 
     // ── Slots ──
+    async function pollFireStatus() {
+      try {
+        const res = await fetch('/api/fire/status');
+        const data = await res.json();
+        syncFireAlert(!!data.alert);
+      } catch (e) { }
+    }
+
+    function syncFireAlert(active) {
+      const box = document.getElementById('fire-alert');
+      const audio = document.getElementById('fire-audio');
+
+      fireAlertActive = active;
+      box.classList.toggle('active', active);
+
+      if (active) {
+        playFireAudio();
+      } else {
+        audio.pause();
+        audio.currentTime = 0;
+      }
+    }
+
     async function loadSlots() {
       try {
         const res = await fetch('/api/slots');
@@ -1170,6 +1291,7 @@
         loadVehicles();
         refreshCurrentHistory();
         pollGateStatus();
+        pollFireStatus();
       }
     }, 3000);
   </script>
