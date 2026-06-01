@@ -227,7 +227,8 @@
       margin-bottom: 6px
     }
 
-    .form-group input {
+    .form-group input,
+    .form-group select {
       width: 100%;
       background: var(--surface2);
       border: 1px solid var(--border);
@@ -240,7 +241,8 @@
       transition: border .2s;
     }
 
-    .form-group input:focus {
+    .form-group input:focus,
+    .form-group select:focus {
       border-color: var(--accent)
     }
 
@@ -856,11 +858,11 @@
 
     #scan-popup-stack {
       position: fixed;
-      top: 78px;
+      bottom: 22px;
       right: 22px;
       width: min(380px, calc(100vw - 32px));
       display: flex;
-      flex-direction: column;
+      flex-direction: column-reverse;
       gap: 10px;
       z-index: 420;
       pointer-events: none;
@@ -876,6 +878,35 @@
       opacity: 0;
       transition: all .25s ease;
       pointer-events: auto;
+    }
+
+    .scan-popup-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 6px
+    }
+
+    .scan-popup-close {
+      width: 24px;
+      height: 24px;
+      flex: 0 0 24px;
+      border: 1px solid rgba(255, 255, 255, .18);
+      border-radius: 6px;
+      background: rgba(0, 0, 0, .16);
+      color: #fff;
+      cursor: pointer;
+      font-size: 18px;
+      line-height: 20px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: inherit
+    }
+
+    .scan-popup-close:hover {
+      background: rgba(255, 255, 255, .14)
     }
 
     .scan-popup.show {
@@ -903,8 +934,8 @@
 
     .scan-popup h4 {
       font-size: 14px;
-      margin-bottom: 6px;
-      font-weight: 800
+      font-weight: 800;
+      line-height: 1.35
     }
 
     .scan-popup p {
@@ -1109,13 +1140,14 @@
                 <th>Chủ xe</th>
                 <th>Tên xe</th>
                 <th>BKS</th>
+                <th>Ngày hết hạn</th>
                 <th>Trạng thái</th>
                 <th>Thao tác</th>
               </tr>
             </thead>
             <tbody id="vehicle-body">
               <tr class="empty-row">
-                <td colspan="6">Chưa có dữ liệu</td>
+                <td colspan="7">Chưa có dữ liệu</td>
               </tr>
             </tbody>
           </table>
@@ -1158,6 +1190,16 @@
       <div class="form-group"><label>Tên chủ xe</label><input type="text" id="reg-name" placeholder="Nguyễn Văn A"></div>
       <div class="form-group"><label>Tên xe</label><input type="text" id="reg-vehicle" placeholder="Honda Vision"></div>
       <div class="form-group"><label>Biển số xe</label><input type="text" id="reg-plate" placeholder="43H-12345"></div>
+      <div class="form-group">
+        <label>Thời hạn đăng ký</label>
+        <select id="reg-duration">
+          <option value="1">1 tháng</option>
+          <option value="2">2 tháng</option>
+          <option value="3">3 tháng</option>
+          <option value="6">6 tháng</option>
+          <option value="12">12 tháng</option>
+        </select>
+      </div>
       <div class="modal-actions">
         <button class="btn-cancel" onclick="closeReg()">Huỷ</button>
         <button class="btn-submit" onclick="registerMember()">Đăng ký</button>
@@ -1301,12 +1343,13 @@
       const owner_name = document.getElementById('reg-name').value.trim();
       const vehicle_name = document.getElementById('reg-vehicle').value.trim();
       const plate = document.getElementById('reg-plate').value.trim();
+      const duration_months = Number(document.getElementById('reg-duration').value || 1);
       if (!owner_name || !vehicle_name || !plate) { showToast('⚠️ Vui lòng nhập đủ thông tin!', true); return; }
       try {
         const res = await fetch('/api/vehicles/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ owner_name, vehicle_name, plate })
+          body: JSON.stringify({ owner_name, vehicle_name, plate, duration_months })
         });
         const data = await res.json();
         if (!res.ok || data.status !== 'success') {
@@ -1316,6 +1359,7 @@
         closeReg();
         showToast('✅ Đăng ký xe thành công!');
         ['reg-name', 'reg-vehicle', 'reg-plate'].forEach(id => document.getElementById(id).value = '');
+        document.getElementById('reg-duration').value = '1';
         loadVehicles();
       } catch (e) {
         showToast('❌ Lỗi kết nối máy chủ!', true);
@@ -1401,14 +1445,15 @@
         const vehicles = await res.json();
         document.getElementById('vehicle-count').textContent = `${vehicles.length} xe`;
         const tbody = document.getElementById('vehicle-body');
-        if (!vehicles || !vehicles.length) { tbody.innerHTML = '<tr class="empty-row"><td colspan="6">Chưa có dữ liệu</td></tr>'; return; }
+        if (!vehicles || !vehicles.length) { tbody.innerHTML = '<tr class="empty-row"><td colspan="7">Chưa có dữ liệu</td></tr>'; return; }
         tbody.innerHTML = vehicles.map((v, i) => `
         <tr>
           <td style="color:var(--muted);font-size:12px">${i + 1}</td>
           <td>${v.owner_name || '---'}</td>
           <td>${v.vehicle_name || '---'}</td>
           <td><span class="plate-tag">${v.plate || '---'}</span></td>
-          <td><span class="badge ${v.parking_status === 'in' ? 'b-green' : 'b-red'}">${v.parking_status === 'in' ? 'Đang trong bãi' : 'Đang ở ngoài'}</span></td>
+          <td style="color:var(--muted);font-size:12px">${v.expires_at || '---'}</td>
+          <td><span class="badge ${v.is_expired ? 'b-red' : (v.parking_status === 'in' ? 'b-green' : 'b-red')}">${v.is_expired ? 'Hết hạn' : (v.parking_status === 'in' ? 'Đang trong bãi' : 'Đang ở ngoài')}</span></td>
           <td>
             <div class="action-cell">
               <button class="btn-small" onclick="openVehicleHistoryModal('${v.plate}')">Xem chi tiết</button>
@@ -1523,19 +1568,24 @@
       const kind = ['success', 'warning', 'error'].includes(item.kind) ? item.kind : 'warning';
       popup.className = `scan-popup ${kind}`;
       popup.innerHTML = `
-        <h4>${escapeHtml(item.title || 'Thông báo quét biển số')}</h4>
+        <div class="scan-popup-head">
+          <h4>${escapeHtml(item.title || 'Thông báo quét biển số')}</h4>
+          <button class="scan-popup-close" type="button" aria-label="Đóng thông báo">×</button>
+        </div>
         <p>${escapeHtml(item.message || '')}</p>
         <div class="scan-popup-meta">
           <span>${item.plate ? `<span class="plate-tag">${escapeHtml(item.plate)}</span>` : ''}</span>
           <span>${escapeHtml(item.created_at || '')}</span>
         </div>`;
-      stack.prepend(popup);
-      requestAnimationFrame(() => popup.classList.add('show'));
-
-      setTimeout(() => {
+      const closePopup = () => {
         popup.classList.remove('show');
         setTimeout(() => popup.remove(), 300);
-      }, 10000);
+      };
+      popup.querySelector('.scan-popup-close').addEventListener('click', closePopup);
+      stack.appendChild(popup);
+      requestAnimationFrame(() => popup.classList.add('show'));
+
+      setTimeout(closePopup, 10000);
     }
 
     async function pollScanNotifications(showPopups = true) {

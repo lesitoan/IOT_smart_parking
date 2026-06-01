@@ -130,6 +130,7 @@ def api_vehicles():
         vehicles = MemberModel.get_registered_vehicles()
         status_map = LogModel.get_vehicle_status_map()
         for vehicle in vehicles:
+            vehicle['is_expired'] = MemberModel.is_vehicle_expired(vehicle)
             vehicle['parking_status'] = 'in' if vehicle.get('plate') in status_map else 'out'
         return jsonify(vehicles)
     except Exception as e:
@@ -143,12 +144,13 @@ def register_vehicle():
     plate = data.get('plate', '')
     owner_name = str(data.get('owner_name', '')).strip()
     vehicle_name = str(data.get('vehicle_name', '')).strip()
+    duration_months = data.get('duration_months', 1)
 
     if not plate or not owner_name or not vehicle_name:
         return jsonify({"status": "error", "msg": "plate, owner_name and vehicle_name are required"}), 400
 
     try:
-        vehicle = MemberModel.add_registered_vehicle(plate, owner_name, vehicle_name)
+        vehicle = MemberModel.add_registered_vehicle(plate, owner_name, vehicle_name, duration_months)
         return jsonify({"status": "success", "vehicle": vehicle})
     except ValueError as e:
         return jsonify({"status": "error", "msg": str(e)}), 400
@@ -187,7 +189,7 @@ def plate_check():
         from app.services.entry_exit_service import process_plate_event
         result = process_plate_event(data)
         status_code = 200 if result.get('ok') else 400
-        if result.get('reason') in ('not_registered', 'cooldown', 'duplicate_event'):
+        if result.get('reason') in ('not_registered', 'expired', 'cooldown', 'duplicate_event'):
             status_code = 200
         return jsonify(result), status_code
     except Exception as e:
@@ -207,8 +209,9 @@ def register():
     owner_name = data.get('owner_name') or data.get('name')
     vehicle_name = data.get('vehicle_name') or data.get('phone') or '---'
     plate = data.get('plate')
+    duration_months = data.get('duration_months', 1)
     if owner_name and plate:
-        vehicle = MemberModel.add_registered_vehicle(plate, owner_name, vehicle_name)
+        vehicle = MemberModel.add_registered_vehicle(plate, owner_name, vehicle_name, duration_months)
         return jsonify({"status": "success", "vehicle": vehicle})
     return jsonify({"status": "error"}), 400
 

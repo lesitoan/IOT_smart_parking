@@ -208,6 +208,25 @@ def process_plate_event(payload: dict) -> dict:
                 "gate_opened": False
             }
 
+        if MemberModel.is_vehicle_expired(vehicle):
+            if event_id:
+                _recent_events[event_id] = now
+            _push_scan_notification(
+                "error",
+                "Xe đã hết hạn đăng ký",
+                f"Biển số {plate} đã hết hạn đăng ký ngày {vehicle.get('expires_at', '---')}.",
+                plate,
+                dedupe_key=f"error:expired:{plate}"
+            )
+            return {
+                "ok": False,
+                "plate": plate,
+                "registered": True,
+                "reason": "expired",
+                "expires_at": vehicle.get("expires_at", ""),
+                "gate_opened": False
+            }
+
         current = LogModel.find_current_by_plate(plate)
         if current:
             session = LogModel.finish_parking_session(plate)
