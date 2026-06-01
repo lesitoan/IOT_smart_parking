@@ -189,7 +189,7 @@ def plate_check():
         from app.services.entry_exit_service import process_plate_event
         result = process_plate_event(data)
         status_code = 200 if result.get('ok') else 400
-        if result.get('reason') in ('not_registered', 'expired', 'cooldown', 'duplicate_event'):
+        if result.get('reason') in ('not_registered', 'expired', 'parking_full', 'cooldown', 'duplicate_event'):
             status_code = 200
         return jsonify(result), status_code
     except Exception as e:

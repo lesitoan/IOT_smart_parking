@@ -56,6 +56,34 @@ def _find_latest_open_entry(plate: str) -> dict | None:
     return LogModel.get_latest_open_entry(_normalize_plate(plate))
 
 
+def _has_empty_parking_slot() -> bool:
+    try:
+        from app.core.mqtt_client import get_slots
+        slots = get_slots()
+    except Exception:
+        slots = {}
+
+    if not slots:
+        try:
+            from firebase_admin import db
+            slots = db.reference('slots').get() or {}
+        except Exception:
+            slots = {}
+
+    if isinstance(slots, dict) and slots:
+        for value in slots.values():
+            if isinstance(value, dict):
+                status = str(value.get("status", "")).lower()
+                if status in ("empty", "free", "available"):
+                    return True
+            elif str(value).lower() in ("empty", "free", "available", "true", "1"):
+                return True
+        return False
+
+    current_parking = LogModel.get_current_parking() or {}
+    return len(current_parking) < 4
+
+
 def _push_scan_notification(kind: str, title: str, message: str, plate: str = "", direction: str = "", dedupe_key: str = ""):
     global _notification_seq
 
@@ -232,6 +260,23 @@ def process_plate_event(payload: dict) -> dict:
             session = LogModel.finish_parking_session(plate)
             direction = "Out"
         else:
+            if not _has_empty_parking_slot():
+                if event_id:
+                    _recent_events[event_id] = now
+                _push_scan_notification(
+                    "error",
+                    "Bãi xe đã hết chỗ",
+                    f"Không còn ô trống cho biển số {plate}.",
+                    plate,
+                    dedupe_key=f"error:parking_full:{plate}"
+                )
+                return {
+                    "ok": False,
+                    "plate": plate,
+                    "registered": True,
+                    "reason": "parking_full",
+                    "gate_opened": False
+                }
             session = LogModel.start_parking_session(vehicle)
             direction = "In"
 

@@ -3,7 +3,7 @@
 #include <WebServer.h>
 
 // ===== CẤU HÌNH WIFI =====
-const char* ssid = "7TA";
+const char* ssid = "Kim Ngan";
 const char* password = "12341234";
 
 WebServer server(80);
