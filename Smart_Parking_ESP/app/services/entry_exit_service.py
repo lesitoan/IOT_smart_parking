@@ -8,12 +8,18 @@ from app.models.member import MemberModel
 
 _plate_whitelist = re.compile(r"[A-Z0-9]")
 _lock = threading.Lock()
+_notification_lock = threading.Lock()
 _recent_events: dict[str, float] = {}
 _recent_actions: dict[str, float] = {}
+_recent_notifications: dict[str, float] = {}
+_scan_notifications: list[dict] = []
+_notification_seq = 0
 
 ACTION_COOLDOWN_SECONDS = 60
 EVENT_CACHE_SECONDS = 60
 AUTO_CLOSE_DELAY_SECONDS = 10
+NOTIFICATION_CACHE_SECONDS = 300
+NOTIFICATION_DEDUPE_SECONDS = 4
 GATE_RETRY_ATTEMPTS = 6
 GATE_RETRY_DELAY_SECONDS = 2
 
@@ -48,6 +54,58 @@ def _cleanup_cache(now: float):
 
 def _find_latest_open_entry(plate: str) -> dict | None:
     return LogModel.get_latest_open_entry(_normalize_plate(plate))
+
+
+def _push_scan_notification(kind: str, title: str, message: str, plate: str = "", direction: str = "", dedupe_key: str = ""):
+    global _notification_seq
+
+    now = time.time()
+    normalized_plate = _normalize_plate(plate)
+    key = dedupe_key or f"{kind}:{normalized_plate}:{direction}"
+
+    with _notification_lock:
+        stale_notification_keys = [
+            k for k, ts in _recent_notifications.items()
+            if now - ts > NOTIFICATION_DEDUPE_SECONDS
+        ]
+        for stale_key in stale_notification_keys:
+            _recent_notifications.pop(stale_key, None)
+
+        last_notification_time = _recent_notifications.get(key, 0.0)
+        if now - last_notification_time < NOTIFICATION_DEDUPE_SECONDS:
+            return
+
+        _notification_seq += 1
+        _recent_notifications[key] = now
+        _scan_notifications.append({
+            "id": _notification_seq,
+            "kind": kind,
+            "title": title,
+            "message": message,
+            "plate": normalized_plate,
+            "direction": direction,
+            "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "created_ts": now
+        })
+
+        _scan_notifications[:] = [
+            item for item in _scan_notifications
+            if now - item.get("created_ts", now) <= NOTIFICATION_CACHE_SECONDS
+        ][-30:]
+
+
+def get_scan_notifications(after_id: int = 0):
+    now = time.time()
+    with _notification_lock:
+        _scan_notifications[:] = [
+            item for item in _scan_notifications
+            if now - item.get("created_ts", now) <= NOTIFICATION_CACHE_SECONDS
+        ]
+        return [
+            {k: v for k, v in item.items() if k != "created_ts"}
+            for item in _scan_notifications
+            if item.get("id", 0) > after_id
+        ]
 
 
 def _publish_gate_with_retry(action: str, label: str, attempt: int = 1, on_success=None) -> bool:
@@ -99,22 +157,49 @@ def process_plate_event(payload: dict) -> dict:
     confidence = payload.get("confidence")
 
     if not plate:
+        _push_scan_notification(
+            "error",
+            "Lỗi quét biển số",
+            "Không nhận diện được biển số hợp lệ.",
+            dedupe_key="error:invalid_plate"
+        )
         return {"ok": False, "reason": "invalid_plate", "gate_opened": False}
 
     with _lock:
         _cleanup_cache(now)
 
         if event_id and event_id in _recent_events:
+            _push_scan_notification(
+                "warning",
+                "Quét trùng biển số",
+                f"Biển số {plate} vừa được xử lý, hệ thống đã bỏ qua lần quét này.",
+                plate,
+                dedupe_key=f"warning:duplicate:{plate}"
+            )
             return {"ok": False, "plate": plate, "reason": "duplicate_event", "gate_opened": False}
 
         last_action_time = _recent_actions.get(plate, 0.0)
         if now - last_action_time < ACTION_COOLDOWN_SECONDS:
+            _push_scan_notification(
+                "warning",
+                "Quét quá nhiều lần",
+                f"Biển số {plate} vừa được xử lý. Vui lòng chờ thêm trước khi quét lại.",
+                plate,
+                dedupe_key=f"warning:cooldown:{plate}"
+            )
             return {"ok": False, "plate": plate, "reason": "cooldown", "gate_opened": False}
 
         vehicle = MemberModel.get_vehicle_by_plate(plate)
         if not vehicle:
             if event_id:
                 _recent_events[event_id] = now
+            _push_scan_notification(
+                "error",
+                "Xe chưa đăng ký",
+                f"Biển số {plate} chưa có trong danh sách xe đã đăng ký.",
+                plate,
+                dedupe_key=f"error:not_registered:{plate}"
+            )
             return {
                 "ok": False,
                 "plate": plate,
@@ -144,6 +229,25 @@ def process_plate_event(payload: dict) -> dict:
         if event_id:
             _recent_events[event_id] = now
         _recent_actions[plate] = now
+
+    if direction == "In":
+        _push_scan_notification(
+            "success",
+            "Xe vào thành công",
+            f"Biển số {plate} đã vào bãi.",
+            plate,
+            direction,
+            dedupe_key=f"success:in:{plate}"
+        )
+    else:
+        _push_scan_notification(
+            "success",
+            "Xe ra thành công",
+            f"Biển số {plate} đã rời bãi.",
+            plate,
+            direction,
+            dedupe_key=f"success:out:{plate}"
+        )
 
     return {
         "ok": True,

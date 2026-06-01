@@ -352,6 +352,40 @@
       background: var(--red-glow)
     }
 
+    .btn-small {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      transition: all .2s
+    }
+
+    .btn-small:hover {
+      border-color: var(--accent);
+      color: var(--accent)
+    }
+
+    .btn-small.danger {
+      background: transparent;
+      color: var(--red);
+      border-color: var(--red)
+    }
+
+    .btn-small.danger:hover {
+      background: var(--red-glow)
+    }
+
+    .action-cell {
+      display: flex;
+      gap: 8px;
+      align-items: center
+    }
+
     .main {
       padding: 18px 20px;
       display: grid;
@@ -572,7 +606,33 @@
 
     .history-panel>div:last-child {
       max-height: 364px;
-      overflow: auto
+      overflow: auto;
+      scrollbar-width: thin;
+      scrollbar-color: #475569 #161b22
+    }
+
+    .history-panel>div:last-child::-webkit-scrollbar,
+    .history-modal-box .history-table-wrap::-webkit-scrollbar {
+      width: 7px;
+      height: 7px
+    }
+
+    .history-panel>div:last-child::-webkit-scrollbar-track,
+    .history-modal-box .history-table-wrap::-webkit-scrollbar-track {
+      background: #161b22;
+      border-radius: 999px
+    }
+
+    .history-panel>div:last-child::-webkit-scrollbar-thumb,
+    .history-modal-box .history-table-wrap::-webkit-scrollbar-thumb {
+      background: #475569;
+      border-radius: 999px;
+      border: 2px solid #161b22
+    }
+
+    .history-panel>div:last-child::-webkit-scrollbar-thumb:hover,
+    .history-modal-box .history-table-wrap::-webkit-scrollbar-thumb:hover {
+      background: #64748b
     }
 
     .history-panel tbody td,
@@ -680,7 +740,8 @@
     }
 
     /* Register Modal */
-    #reg-modal {
+    #reg-modal,
+    #history-modal {
       position: fixed;
       inset: 0;
       background: rgba(0, 0, 0, .6);
@@ -690,7 +751,8 @@
       z-index: 200
     }
 
-    #reg-modal.open {
+    #reg-modal.open,
+    #history-modal.open {
       display: flex
     }
 
@@ -706,6 +768,38 @@
       font-size: 15px;
       font-weight: 700;
       margin-bottom: 18px
+    }
+
+    .history-modal-box {
+      width: min(760px, calc(100vw - 28px));
+      max-height: calc(100vh - 60px);
+      display: flex;
+      flex-direction: column
+    }
+
+    .history-modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 14px
+    }
+
+    .history-modal-head h3 {
+      margin-bottom: 0
+    }
+
+    .history-modal-head .btn-cancel {
+      flex: 0 0 auto;
+      padding: 7px 14px
+    }
+
+    .history-modal-box .history-table-wrap {
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      scrollbar-width: thin;
+      scrollbar-color: #475569 #161b22
     }
 
     .modal-actions {
@@ -758,6 +852,75 @@
     #toast.show {
       transform: translateY(0);
       opacity: 1
+    }
+
+    #scan-popup-stack {
+      position: fixed;
+      top: 78px;
+      right: 22px;
+      width: min(380px, calc(100vw - 32px));
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 420;
+      pointer-events: none;
+    }
+
+    .scan-popup {
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, .34);
+      padding: 14px 15px;
+      transform: translateX(24px);
+      opacity: 0;
+      transition: all .25s ease;
+      pointer-events: auto;
+    }
+
+    .scan-popup.show {
+      transform: translateX(0);
+      opacity: 1;
+    }
+
+    .scan-popup.success {
+      background: #183522;
+      border-color: rgba(46, 160, 67, .58);
+      border-left-color: var(--green)
+    }
+
+    .scan-popup.warning {
+      background: #3a3018;
+      border-color: rgba(210, 153, 34, .62);
+      border-left-color: #d29922
+    }
+
+    .scan-popup.error {
+      background: #3a1f22;
+      border-color: rgba(218, 54, 51, .62);
+      border-left-color: var(--red)
+    }
+
+    .scan-popup h4 {
+      font-size: 14px;
+      margin-bottom: 6px;
+      font-weight: 800
+    }
+
+    .scan-popup p {
+      font-size: 13px;
+      color: #d8dee6;
+      line-height: 1.45
+    }
+
+    .scan-popup-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 10px;
+      color: #c7d0da;
+      font-size: 11px
     }
 
     #fire-alert {
@@ -947,11 +1110,12 @@
                 <th>Tên xe</th>
                 <th>BKS</th>
                 <th>Trạng thái</th>
+                <th>Thao tác</th>
               </tr>
             </thead>
             <tbody id="vehicle-body">
               <tr class="empty-row">
-                <td colspan="5">Chưa có dữ liệu</td>
+                <td colspan="6">Chưa có dữ liệu</td>
               </tr>
             </tbody>
           </table>
@@ -1001,7 +1165,36 @@
     </div>
   </div>
 
+  <!-- Vehicle History Modal -->
+  <div id="history-modal">
+    <div class="modal-box history-modal-box">
+      <div class="history-modal-head">
+        <h3 id="history-modal-title">📋 Lịch sử ra vào</h3>
+        <button class="btn-cancel" onclick="closeHistoryModal()">Đóng</button>
+      </div>
+      <div class="history-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>STT</th>
+              <th>BKS</th>
+              <th>Thời gian vào</th>
+              <th>Thời gian ra</th>
+              <th>Trạng thái</th>
+            </tr>
+          </thead>
+          <tbody id="history-modal-body">
+            <tr class="empty-row">
+              <td colspan="5">Chưa có dữ liệu</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
   <div id="toast"></div>
+  <div id="scan-popup-stack" aria-live="polite"></div>
 
   <div id="fire-alert" role="alert" aria-live="assertive">
     <div class="fire-alert-box">
@@ -1017,6 +1210,7 @@
     let currentHistoryPlate = null;
     let fireAlertActive = false;
     let fireAudioUnlocked = false;
+    let lastScanNotificationId = 0;
 
     function getFireAudio() {
       const audio = document.getElementById('fire-audio');
@@ -1072,6 +1266,7 @@
       unlockFireAudio();
       loadSlots(); loadVehicles(); loadHistory();
       pollFireStatus();
+      pollScanNotifications(false);
     }
 
     function logout() {
@@ -1206,16 +1401,40 @@
         const vehicles = await res.json();
         document.getElementById('vehicle-count').textContent = `${vehicles.length} xe`;
         const tbody = document.getElementById('vehicle-body');
-        if (!vehicles || !vehicles.length) { tbody.innerHTML = '<tr class="empty-row"><td colspan="5">Chưa có dữ liệu</td></tr>'; return; }
+        if (!vehicles || !vehicles.length) { tbody.innerHTML = '<tr class="empty-row"><td colspan="6">Chưa có dữ liệu</td></tr>'; return; }
         tbody.innerHTML = vehicles.map((v, i) => `
-        <tr style="cursor:pointer" onclick="loadVehicleHistory('${v.plate}')">
+        <tr>
           <td style="color:var(--muted);font-size:12px">${i + 1}</td>
           <td>${v.owner_name || '---'}</td>
           <td>${v.vehicle_name || '---'}</td>
           <td><span class="plate-tag">${v.plate || '---'}</span></td>
           <td><span class="badge ${v.parking_status === 'in' ? 'b-green' : 'b-red'}">${v.parking_status === 'in' ? 'Đang trong bãi' : 'Đang ở ngoài'}</span></td>
+          <td>
+            <div class="action-cell">
+              <button class="btn-small" onclick="openVehicleHistoryModal('${v.plate}')">Xem chi tiết</button>
+              <button class="btn-small danger" onclick="deleteRegisteredVehicle('${v.plate}')">Xóa</button>
+            </div>
+          </td>
         </tr>`).join('');
       } catch (e) { }
+    }
+
+    async function deleteRegisteredVehicle(plate) {
+      if (!plate || !confirm(`Xóa xe đã đăng ký biển số ${plate}?`)) return;
+      try {
+        const res = await fetch(`/api/vehicles/${encodeURIComponent(plate)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') {
+          showToast(data.msg || '❌ Xóa xe thất bại!', true);
+          return;
+        }
+        showToast('✅ Đã xóa xe đã đăng ký!');
+        loadVehicles();
+        loadSlots();
+        refreshCurrentHistory();
+      } catch (e) {
+        showToast('❌ Lỗi kết nối máy chủ!', true);
+      }
     }
 
     // ── History ──
@@ -1248,11 +1467,88 @@
       return renderHistory(`/api/vehicles/${plate}/history`, `📋 Lịch sử xe ${plate}`);
     }
 
+    function closeHistoryModal() {
+      document.getElementById('history-modal').classList.remove('open');
+    }
+
+    async function openVehicleHistoryModal(plate) {
+      if (!plate) return;
+      const modal = document.getElementById('history-modal');
+      const title = document.getElementById('history-modal-title');
+      const tbody = document.getElementById('history-modal-body');
+      title.textContent = `📋 Lịch sử xe ${plate}`;
+      tbody.innerHTML = '<tr class="empty-row"><td colspan="5">Đang tải dữ liệu...</td></tr>';
+      modal.classList.add('open');
+
+      try {
+        const res = await fetch(`/api/vehicles/${encodeURIComponent(plate)}/history`);
+        const rows = await res.json();
+        if (!rows || !rows.length) {
+          tbody.innerHTML = '<tr class="empty-row"><td colspan="5">Chưa có dữ liệu</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows.map(r => `
+        <tr>
+          <td style="color:var(--muted);font-size:12px">${r.stt}</td>
+          <td><span class="plate-tag">${r.plate || '---'}</span></td>
+          <td style="color:var(--muted);font-size:12px">${r.entry_time || '---'}</td>
+          <td style="color:var(--muted);font-size:12px">${r.exit_time || '---'}</td>
+          <td><span class="badge ${r.status === 'Đã ra' ? 'b-red' : 'b-green'}">${r.status || '---'}</span></td>
+        </tr>`).join('');
+      } catch (e) {
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="5">Không tải được dữ liệu</td></tr>';
+      }
+    }
+
     async function refreshCurrentHistory() {
       if (currentHistoryPlate) {
         return renderHistory(`/api/vehicles/${currentHistoryPlate}/history`, `📋 Lịch sử xe ${currentHistoryPlate}`);
       }
       return renderHistory('/api/history', '📋 Lịch sử ra vào');
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[ch]));
+    }
+
+    function showScanPopup(item) {
+      const stack = document.getElementById('scan-popup-stack');
+      const popup = document.createElement('div');
+      const kind = ['success', 'warning', 'error'].includes(item.kind) ? item.kind : 'warning';
+      popup.className = `scan-popup ${kind}`;
+      popup.innerHTML = `
+        <h4>${escapeHtml(item.title || 'Thông báo quét biển số')}</h4>
+        <p>${escapeHtml(item.message || '')}</p>
+        <div class="scan-popup-meta">
+          <span>${item.plate ? `<span class="plate-tag">${escapeHtml(item.plate)}</span>` : ''}</span>
+          <span>${escapeHtml(item.created_at || '')}</span>
+        </div>`;
+      stack.prepend(popup);
+      requestAnimationFrame(() => popup.classList.add('show'));
+
+      setTimeout(() => {
+        popup.classList.remove('show');
+        setTimeout(() => popup.remove(), 300);
+      }, 10000);
+    }
+
+    async function pollScanNotifications(showPopups = true) {
+      try {
+        const res = await fetch(`/api/scan/notifications?after=${lastScanNotificationId}`);
+        const items = await res.json();
+        if (!Array.isArray(items) || !items.length) return;
+
+        items.forEach(item => {
+          lastScanNotificationId = Math.max(lastScanNotificationId, Number(item.id) || 0);
+          if (showPopups) showScanPopup(item);
+        });
+      } catch (e) { }
     }
 
     // ── Toast ──
@@ -1292,6 +1588,7 @@
         refreshCurrentHistory();
         pollGateStatus();
         pollFireStatus();
+        pollScanNotifications();
       }
     }, 3000);
   </script>

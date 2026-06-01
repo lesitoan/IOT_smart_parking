@@ -71,3 +71,23 @@ class MemberModel:
             "vehicle_name": vehicle["vehicle_name"]
         })
         return {"id": normalized_plate, **vehicle}
+
+    @staticmethod
+    def delete_registered_vehicle(plate):
+        normalized_plate = MemberModel.normalize_plate(plate)
+        if not normalized_plate:
+            raise ValueError("plate is required")
+
+        vehicle = MemberModel.get_vehicle_by_plate(normalized_plate)
+        if not vehicle:
+            return False
+
+        db.reference('registered_vehicles').child(normalized_plate).delete()
+
+        members_ref = db.reference('members')
+        members = members_ref.get() or {}
+        for key, value in members.items():
+            if isinstance(value, dict) and MemberModel.normalize_plate(value.get("plate")) == normalized_plate:
+                members_ref.child(key).delete()
+
+        return True

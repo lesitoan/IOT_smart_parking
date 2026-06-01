@@ -3,7 +3,7 @@ from app.models.member import MemberModel
 from app.models.log import LogModel
 from app.models.admin import AdminModel
 from app.core.mqtt_client import publish_gate, get_gate_status, get_slots, get_fire_status, is_connected
-from app.services.entry_exit_service import GATE_CLOSE_ACTION, GATE_OPEN_ACTION
+from app.services.entry_exit_service import GATE_CLOSE_ACTION, GATE_OPEN_ACTION, get_scan_notifications
 
 api_bp = Blueprint('api', __name__, url_prefix='/api')
 
@@ -40,6 +40,15 @@ def gate_control(action):
         "auto_close_scheduled": False,
         "mqtt_connected": is_connected()
     })
+
+
+@api_bp.route('/scan/notifications', methods=['GET'])
+def scan_notifications():
+    try:
+        after_id = int(request.args.get('after', 0))
+    except (TypeError, ValueError):
+        after_id = 0
+    return jsonify(get_scan_notifications(after_id))
 
 
 @api_bp.route('/gate/status', methods=['GET'])
@@ -154,6 +163,20 @@ def vehicle_history(plate):
     if not normalized_plate:
         return jsonify([])
     return jsonify(LogModel.get_vehicle_history(normalized_plate))
+
+
+@api_bp.route('/vehicles/<plate>', methods=['DELETE'])
+def delete_vehicle(plate):
+    try:
+        deleted = MemberModel.delete_registered_vehicle(plate)
+        if not deleted:
+            return jsonify({"status": "error", "msg": "Vehicle not found"}), 404
+        return jsonify({"status": "success"})
+    except ValueError as e:
+        return jsonify({"status": "error", "msg": str(e)}), 400
+    except Exception as e:
+        print(f"Delete vehicle error: {e}")
+        return jsonify({"status": "error", "msg": str(e)}), 500
 
 
 # ── Plate check via HTTP API ─────────────────────────────────────────────────
